@@ -10,6 +10,7 @@ import adminSessionsReducer from '../features/admin/adminSessionsSlice';   // ad
 import hrReducer            from '../features/hr/hrSlice';
 import traineeReducer       from '../features/trainee/traineeSlice';
 import trainerReducer       from '../features/Trainer/trainerSlice';
+import trainerWorkshopReducer from '../features/Trainer/trainerWorkshopSlice';
 import assignmentsReducer   from '../features/assignment/assignmentsSlice';
 import batchReducer         from '../features/session/batchSlice';
 import courseReducer        from '../features/admin/courseSlice';
@@ -31,6 +32,7 @@ const rootReducer = combineReducers({
   hr:              hrReducer,
   trainee:         traineeReducer,
   trainer:         trainerReducer,
+  trainerWorkshop: trainerWorkshopReducer,
   sessions:        sessionsReducer,         // ← trainer slice  -> selectors read s.sessions.*
   traineeSessions: traineeSessionsReducer,  // ← trainee slice  -> selectors read s.traineeSessions.*
   adminSessions:   adminSessionsReducer,    // ← admin slice    -> selectors read s.adminSessions.*

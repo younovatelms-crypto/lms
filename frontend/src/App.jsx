@@ -34,14 +34,13 @@ import AdminSettings     from './pages/admin/Settings';
 import AdminReports      from './pages/admin/Reports';
 import AdminSupport      from './pages/admin/Support';
 
-import AdminWorkshopDashboard from './pages/admin/workshops/WorkshopDashboard';
-import AdminWorkshopAll        from './pages/admin/workshops/AllWorkshops';
-import AdminWorkshopCreate     from './pages/admin/workshops/CreateWorkshop';
-import WorkshopManagementLayout from './pages/admin/workshops/WorkshopManagementLayout';
-import WorkshopManagement from './pages/admin/workshops/WorkshopManagement';
-import WorkshopManagementDrafts from './pages/admin/workshops/WorkshopManagementDrafts';
-import WorkshopManagementUpcoming from './pages/admin/workshops/WorkshopManagementUpcoming';
-import WorkshopManagementCompleted from './pages/admin/workshops/WorkshopManagementCompleted';
+import AdminWorkshopDashboard  from './pages/admin/workshops/WorkshopDashboard';
+import WorkshopManagement      from './pages/admin/workshops/WorkshopManagement';
+import WorkshopLiveSessions    from './pages/admin/workshops/LiveSessions';
+import WorkshopAttendance      from './pages/admin/workshops/WorkshopAttendance';
+import WorkshopFeedback        from './pages/admin/workshops/WorkshopFeedback';
+import WorkshopCertificates    from './pages/admin/workshops/WorkshopCertificates';
+import WorkshopReports         from './pages/admin/workshops/WorkshopReports';
 
 import AdminPipeline from './pages/admin/Pipeline';
 import AdminInterviews from './pages/admin/Interviews';
@@ -69,6 +68,12 @@ import TrainerAttendance from './pages/trainer/Attendance';
 import TrainerAssignments from './pages/trainer/Assignments';
 import TrainerSettings from './pages/trainer/Settings';
 import SessionDetail from './pages/trainer/SessionDetail';
+import MyWorkshops          from './pages/trainer/MyWorkshops';
+import LiveWorkshop         from './pages/trainer/LiveWorkshop';
+import WorkshopParticipants from './pages/trainer/WorkshopParticipants';
+import WorkshopResources    from './pages/trainer/WorkshopResources';
+import WorkshopFeedback     from './pages/trainer/WorkshopFeedback';
+import WorkshopCertificates from './pages/trainer/WorkshopCertificates';
 
 
 
@@ -137,23 +142,16 @@ function App() {
             <Route path="dashboard"     element={<AdminDashboard />} />
             <Route path="trainees"      element={<AdminTrainees />} />
             <Route path="trainers"      element={<AdminTrainers />} />
-            <Route path="workshops"             element={<AdminWorkshopDashboard />} />
-            <Route path="workshops/dashboard"  element={<AdminWorkshopDashboard />} />
-            <Route path="workshops/all"         element={<AdminWorkshopAll />} />
-            <Route path="workshops/create"     element={<AdminWorkshopCreate />} />
-
-            {/* Workshop Management (Phase 2, mock UI only) */}
-            <Route path="workshops/management" element={<WorkshopManagementLayout />}> 
-              <Route index element={<WorkshopManagement />} />
-              <Route path="drafts" element={<WorkshopManagementDrafts />} />
-              <Route path="upcoming" element={<WorkshopManagementUpcoming />} />
-              <Route path="completed" element={<WorkshopManagementCompleted />} />
-            </Route>
-            
-            {/* Legacy-ish convenience routes (required by task) */}
-            <Route path="workshops/drafts" element={<WorkshopManagementDrafts />} />
-            <Route path="workshops/upcoming" element={<WorkshopManagementUpcoming />} />
-            <Route path="workshops/completed" element={<WorkshopManagementCompleted />} />
+            <Route path="workshops"                element={<AdminWorkshopDashboard />} />
+            <Route path="workshops/dashboard"       element={<AdminWorkshopDashboard />} />
+            <Route path="workshops/management"      element={<WorkshopManagement />} />
+            <Route path="workshops/management/create" element={<WorkshopManagement />} />
+            <Route path="workshops/management/:id" element={<WorkshopManagement />} />
+            <Route path="workshops/live-sessions"   element={<WorkshopLiveSessions />} />
+            <Route path="workshops/attendance"      element={<WorkshopAttendance />} />
+            <Route path="workshops/feedback"        element={<WorkshopFeedback />} />
+            <Route path="workshops/certificates"    element={<WorkshopCertificates />} />
+            <Route path="workshops/reports"         element={<WorkshopReports />} />
 
             <Route path="batches"       element={<AdminBatches />} />
 
@@ -192,7 +190,13 @@ function App() {
             <Route path="sessions/new"      element={<SessionDetail mode="create" />} />
             <Route path="sessions/:id"      element={<SessionDetail mode="view" />} />
             <Route path="sessions/:id/edit" element={<SessionDetail mode="edit" />} />
-             <Route path="batches/view/:id" element={<BatchDetails />} />
+            <Route path="batches/view/:id"  element={<BatchDetails />} />
+            <Route path="workshops"              element={<MyWorkshops />} />
+            <Route path="workshops/live"         element={<LiveWorkshop />} />
+            <Route path="workshops/participants" element={<WorkshopParticipants />} />
+            <Route path="workshops/resources"    element={<WorkshopResources />} />
+            <Route path="workshops/feedback"     element={<WorkshopFeedback />} />
+            <Route path="workshops/certificates" element={<WorkshopCertificates />} />
             <Route path="profile" element={<Profile />} />
             <Route index element={<Navigate to="dashboard" replace />} />
           </Route>
