@@ -8,6 +8,7 @@ import { Toaster } from 'react-hot-toast';
 import { useAppDispatch, useAppSelector } from './app/hooks';
 import { fetchCurrentUser, selectIsAuthenticated, selectUserRole } from './features/auth/authSlice';
 
+
 // ── Layouts ───────────────────────────────────────────────────────────────
 import AdminLayout   from './components/admin/AdminLayout';
 import TrainerLayout from './components/trainer/TrainerLayout';
@@ -32,6 +33,16 @@ import AdminUsers        from './pages/admin/Users';
 import AdminSettings     from './pages/admin/Settings';
 import AdminReports      from './pages/admin/Reports';
 import AdminSupport      from './pages/admin/Support';
+
+import AdminWorkshopDashboard from './pages/admin/workshops/WorkshopDashboard';
+import AdminWorkshopAll        from './pages/admin/workshops/AllWorkshops';
+import AdminWorkshopCreate     from './pages/admin/workshops/CreateWorkshop';
+import WorkshopManagementLayout from './pages/admin/workshops/WorkshopManagementLayout';
+import WorkshopManagement from './pages/admin/workshops/WorkshopManagement';
+import WorkshopManagementDrafts from './pages/admin/workshops/WorkshopManagementDrafts';
+import WorkshopManagementUpcoming from './pages/admin/workshops/WorkshopManagementUpcoming';
+import WorkshopManagementCompleted from './pages/admin/workshops/WorkshopManagementCompleted';
+
 import AdminPipeline from './pages/admin/Pipeline';
 import AdminInterviews from './pages/admin/Interviews';
 import BatchDetails from './pages/admin/BatchDetails';
@@ -116,15 +127,36 @@ function App() {
         <Route path="/login"           element={<LoginPage />} />
         <Route path="/register"        element={<RegisterPage />} />
         <Route path="/forgot_password" element={<ForgotPasswordPage />} />
-        <Route path="/"      element={<RoleRedirect />} />
-        
+
+        <Route path="/" element={<RoleRedirect />} />
+
         {/* Admin */}
         <Route element={<ProtectedRoute allowedRoles={['admin']} />}>
           <Route path="/admin" element={<AdminLayout />}>
+
             <Route path="dashboard"     element={<AdminDashboard />} />
             <Route path="trainees"      element={<AdminTrainees />} />
             <Route path="trainers"      element={<AdminTrainers />} />
+            <Route path="workshops"             element={<AdminWorkshopDashboard />} />
+            <Route path="workshops/dashboard"  element={<AdminWorkshopDashboard />} />
+            <Route path="workshops/all"         element={<AdminWorkshopAll />} />
+            <Route path="workshops/create"     element={<AdminWorkshopCreate />} />
+
+            {/* Workshop Management (Phase 2, mock UI only) */}
+            <Route path="workshops/management" element={<WorkshopManagementLayout />}> 
+              <Route index element={<WorkshopManagement />} />
+              <Route path="drafts" element={<WorkshopManagementDrafts />} />
+              <Route path="upcoming" element={<WorkshopManagementUpcoming />} />
+              <Route path="completed" element={<WorkshopManagementCompleted />} />
+            </Route>
+            
+            {/* Legacy-ish convenience routes (required by task) */}
+            <Route path="workshops/drafts" element={<WorkshopManagementDrafts />} />
+            <Route path="workshops/upcoming" element={<WorkshopManagementUpcoming />} />
+            <Route path="workshops/completed" element={<WorkshopManagementCompleted />} />
+
             <Route path="batches"       element={<AdminBatches />} />
+
             <Route path="sessions"      element={<AdminSessions />} />
             <Route path="lms"           element={<AdminLmsContent />} />
             <Route path="assignments"  element={<AdminAssignments />} />
@@ -173,13 +205,13 @@ function App() {
             <Route path="sessions"    element={<TraineeSessions />} />
             <Route path="assignments" element={<TraineeAssignments />} />
             <Route path="settings"    element={<TraineeSettings />} />
-             <Route path="profile" element={<Profile />} />
-              <Route path="courses" element={<Trainee_Courses />} />
-              <Route path="coursess/:id" element={<Trainee_CourseDetail />} />
-              <Route path="coursess/:courseId" element={<Trainee_CourseDetail />} />
-              <Route path="coursess/:courseId/segment/:segmentId" element={<CourseSegment />} />
-              <Route path="coursess/:courseId/segment/:segmentId/:topicId" element={<CourseTopic />} />
-              <Route path="coursess/:courseId/segment/:segmentId/:topicId/:lessonId" element={<LessonPlayer />} />      
+            <Route path="profile" element={<Profile />} />
+            <Route path="courses" element={<Trainee_Courses />} />
+            <Route path="coursess/:id" element={<Trainee_CourseDetail />} />
+            <Route path="coursess/:courseId" element={<Trainee_CourseDetail />} />
+            <Route path="coursess/:courseId/segment/:segmentId" element={<CourseSegment />} />
+            <Route path="coursess/:courseId/segment/:segmentId/:topicId" element={<CourseTopic />} />
+            <Route path="coursess/:courseId/segment/:segmentId/:topicId/:lessonId" element={<LessonPlayer />} />      
             <Route index element={<Navigate to="dashboard" replace />} />
           </Route>
         </Route>
@@ -199,7 +231,7 @@ function App() {
         </Route>
 
         {/* 404 */}
-        <Route path="*" element={<div style={{ padding: 40, fontSize: 24 }}>404 — Page Not Found</div>} />
+        <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>
 
 
