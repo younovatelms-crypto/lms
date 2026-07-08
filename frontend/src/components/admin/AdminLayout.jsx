@@ -30,7 +30,7 @@ const NAV = [
         icon: 'users',
         label: 'Users',
         children: [
-          { to: '/admin/users',         icon: 'user',          label: 'All Users'     },
+      { to: '/admin/users',         icon: 'user',          label: 'All Users'     },
           { to: '/admin/trainees',      icon: 'school',        label: 'Trainees'      },
           { to: '/admin/trainers',      icon: 'chalkboard',    label: 'Trainers'      },
         ],
@@ -72,6 +72,38 @@ const NAV = [
   //     { to: '/admin/residency', icon: 'building', label: 'Residency' },
   //   ],
   // },
+  {
+    label: 'Workshops',
+    items: [
+      {
+        icon: 'writing',
+        label: 'Workshops',
+        children: [
+          { to: '/admin/workshops/dashboard', icon: 'layout-dashboard', label: 'Dashboard' },
+          {
+            icon: 'layers',
+            label: 'Workshop Management',
+            children: [
+              { to: '/admin/workshops/all', icon: 'list', label: 'All Workshops' },
+              { to: '/admin/workshops/create', icon: 'plus', label: 'Create Workshop' },
+              { to: '/admin/workshops/drafts', icon: 'clock', label: 'Draft Workshops' },
+              { to: '/admin/workshops/upcoming', icon: 'calendar', label: 'Upcoming Workshops' },
+              { to: '/admin/workshops/completed', icon: 'check', label: 'Completed Workshops' },
+            ],
+          },
+          { to: '/admin/workshops/registration', icon: 'clipboard-list', label: 'Registration' },
+          { to: '/admin/workshops/live-session', icon: 'video', label: 'Live Session' },
+          { to: '/admin/workshops/attendance', icon: 'users', label: 'Attendance' },
+          { to: '/admin/workshops/feedback', icon: 'star', label: 'Feedback' },
+          { to: '/admin/workshops/lead-management', icon: 'sparkles', label: 'Lead Management' },
+          { to: '/admin/workshops/certificates', icon: 'badge', label: 'Certificates' },
+          { to: '/admin/workshops/reports', icon: 'file-analytics', label: 'Reports' },
+          { to: '/admin/workshops/settings', icon: 'settings', label: 'Settings' },
+        ],
+      },
+    ],
+  },
+
   {
     label: 'System',
     items: [
