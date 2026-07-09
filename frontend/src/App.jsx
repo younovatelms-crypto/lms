@@ -1,15 +1,23 @@
 // src/App.jsx
-// FIX: Routes were unprotected — any URL worked without login.
-// Added <ProtectedRoute> that checks auth state before rendering.
-// Added role-based redirect after login.
 import React, { useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, Outlet, useNavigate } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { useAppDispatch, useAppSelector } from './app/hooks';
 import { fetchCurrentUser, selectIsAuthenticated, selectUserRole } from './features/auth/authSlice';
 
+// ── Public Website ────────────────────────────────────────────────────────
+import PublicLayout      from './public-website/layouts/PublicLayout';
+import Home              from './public-website/pages/Home';
+import Programs          from './public-website/pages/Programs';
+import Workshops         from './public-website/pages/Workshops';
+import WorkshopDetails   from './public-website/pages/WorkshopDetails';
+import WorkshopRegister  from './public-website/pages/WorkshopRegister';
+import About             from './public-website/pages/About';
+import Contact           from './public-website/pages/Contact';
+import Signup            from './public-website/pages/Signup';
 
-// ── Layouts ───────────────────────────────────────────────────────────────
+
+// ── LMS Layouts ───────────────────────────────────────────────────────────
 import AdminLayout   from './components/admin/AdminLayout';
 import TrainerLayout from './components/trainer/TrainerLayout';
 import TraineeLayout from './components/trainee/TraineeLayout';
@@ -37,9 +45,9 @@ import AdminSupport      from './pages/admin/Support';
 import AdminWorkshopDashboard  from './pages/admin/workshops/WorkshopDashboard';
 import WorkshopManagement      from './pages/admin/workshops/WorkshopManagement';
 import WorkshopLiveSessions    from './pages/admin/workshops/LiveSessions';
-import WorkshopAttendance      from './pages/admin/workshops/WorkshopAttendance';
-import WorkshopFeedback        from './pages/admin/workshops/WorkshopFeedback';
-import WorkshopCertificates    from './pages/admin/workshops/WorkshopCertificates';
+import WorkshopAttendance         from './pages/admin/workshops/WorkshopAttendance';
+import AdminWorkshopFeedback      from './pages/admin/workshops/WorkshopFeedback';
+import AdminWorkshopCertificates  from './pages/admin/workshops/WorkshopCertificates';
 import WorkshopReports         from './pages/admin/workshops/WorkshopReports';
 
 import AdminPipeline from './pages/admin/Pipeline';
@@ -105,11 +113,12 @@ function ProtectedRoute({ allowedRoles }) {
 }
 
 // ── Role redirect after login ─────────────────────────────────────────────
+// Only used on the root "/" when the user IS authenticated.
 function RoleRedirect() {
   const isAuthenticated = useAppSelector(selectIsAuthenticated);
   const role            = useAppSelector(selectUserRole);
 
-  if (!isAuthenticated) return <Navigate to="/login" replace />;
+  if (!isAuthenticated) return <Home />;
   const map = { admin: '/admin/dashboard', trainer: '/trainer/dashboard', trainee: '/trainee/dashboard', hr: '/hr/dashboard' };
   return <Navigate to={map[role] || '/login'} replace />;
 }
@@ -128,12 +137,22 @@ function App() {
   return (
     <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
       <Routes>
-        {/* Public */}
+        {/* ── Auth pages (no layout wrapper) ──────────────────────────── */}
         <Route path="/login"           element={<LoginPage />} />
         <Route path="/register"        element={<RegisterPage />} />
         <Route path="/forgot_password" element={<ForgotPasswordPage />} />
 
-        <Route path="/" element={<RoleRedirect />} />
+        {/* ── Public Landing Website ──────────────────────────────────── */}
+        <Route element={<PublicLayout />}>
+          <Route path="/"                      element={<RoleRedirect />} />
+          <Route path="/programs"              element={<Programs />} />
+          <Route path="/workshops"             element={<Workshops />} />
+          <Route path="/workshops/:id"         element={<WorkshopDetails />} />
+          <Route path="/workshop/register"     element={<WorkshopRegister />} />
+          <Route path="/about"                 element={<About />} />
+          <Route path="/contact"               element={<Contact />} />
+          <Route path="/signup"                element={<Signup />} />
+        </Route>
 
         {/* Admin */}
         <Route element={<ProtectedRoute allowedRoles={['admin']} />}>
@@ -149,8 +168,8 @@ function App() {
             <Route path="workshops/management/:id" element={<WorkshopManagement />} />
             <Route path="workshops/live-sessions"   element={<WorkshopLiveSessions />} />
             <Route path="workshops/attendance"      element={<WorkshopAttendance />} />
-            <Route path="workshops/feedback"        element={<WorkshopFeedback />} />
-            <Route path="workshops/certificates"    element={<WorkshopCertificates />} />
+            <Route path="workshops/feedback"        element={<AdminWorkshopFeedback />} />
+            <Route path="workshops/certificates"    element={<AdminWorkshopCertificates />} />
             <Route path="workshops/reports"         element={<WorkshopReports />} />
 
             <Route path="batches"       element={<AdminBatches />} />
@@ -234,8 +253,8 @@ function App() {
           </Route>
         </Route>
 
-        {/* 404 */}
-        <Route path="*" element={<Navigate to="/login" replace />} />
+        {/* 404 — send unknown URLs to the public home */}
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
 
 

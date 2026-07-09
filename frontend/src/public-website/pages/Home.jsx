@@ -7,7 +7,8 @@ import { youvaTheme } from '../components/youvaTokens';
 import PrimaryButton from '../components/PrimaryButton';
 import OutlineButton from '../components/OutlineButton';
 
-import YouVAHomeDashboardPreview from '../components/YouVAHomeDashboardPreview';
+import PremiumAIHeroScene from '../components/PremiumAIHeroScene';
+
 import ProgramCards from '../components/ProgramCards';
 import FeatureCards from '../components/FeatureCards';
 import Timeline from '../components/Timeline';
@@ -309,7 +310,8 @@ export default function Home() {
 
             </div>
 
-            <YouVAHomeDashboardPreview />
+            <PremiumAIHeroScene />
+
           </div>
         </div>
       </section>
