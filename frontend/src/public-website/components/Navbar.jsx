@@ -33,9 +33,7 @@ export default function Navbar() {
 
   useEffect(() => {
     const handler = (e) => {
-      if (userMenuRef.current && !userMenuRef.current.contains(e.target)) {
-        setUserMenuOpen(false);
-      }
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target)) setUserMenuOpen(false);
     };
     document.addEventListener('mousedown', handler);
     return () => document.removeEventListener('mousedown', handler);
@@ -52,7 +50,7 @@ export default function Navbar() {
   const navLinks = [
     { to: '/', label: 'Home' },
     { to: '/programs', label: 'AI Programs' },
-    { to: '/workshops', label: 'AI Workshops' },
+    { to: '/workshops', label: 'Workshops' },
     { to: '/about', label: 'About' },
     { to: '/contact', label: 'Contact' },
   ];
@@ -62,47 +60,47 @@ export default function Navbar() {
   return (
     <>
       <style>{CSS}</style>
-      <nav className={`pw-nav${scrolled ? ' pw-nav--scrolled' : ''}`}>
-        <div className="pw-nav-inner">
-          {/* Logo */}
-          <Link to="/" className="pw-logo">
-            <span className="pw-logo-icon">Y</span>
-            <span className="pw-logo-text">YouVA <span>OS</span></span>
+      <nav className={`ynav${scrolled ? ' ynav--scrolled' : ''}`}>
+        <div className="ynav-inner">
+          <Link to="/" className="ynav-logo">
+            <div className="ynav-logo-icon">
+              <span>Y</span>
+              <div className="ynav-logo-glow" />
+            </div>
+            <span className="ynav-logo-text">YouVA <span>OS</span></span>
           </Link>
 
-          {/* Desktop Links */}
-          <div className="pw-nav-links">
+          <div className="ynav-links">
             {navLinks.map(l => (
-              <Link key={l.to} to={l.to} className={`pw-nav-link${isActive(l.to) ? ' active' : ''}`}>
+              <Link key={l.to} to={l.to} className={`ynav-link${isActive(l.to) ? ' active' : ''}`}>
                 {l.label}
+                {isActive(l.to) && <span className="ynav-link-dot" />}
               </Link>
             ))}
           </div>
 
-          {/* Desktop Actions */}
-          <div className="pw-nav-actions">
+          <div className="ynav-actions">
             {isAuthenticated ? (
-              <div className="pw-user-menu" ref={userMenuRef}>
-                <button className="pw-avatar-btn" onClick={() => setUserMenuOpen(v => !v)}>
-                  <div className="pw-avatar">
+              <div className="ynav-user" ref={userMenuRef}>
+                <button className="ynav-avatar-btn" onClick={() => setUserMenuOpen(v => !v)}>
+                  <div className="ynav-avatar">
                     {user?.profilePicture
                       ? <img src={user.profilePicture} alt="avatar" />
-                      : <span>{(user?.name || 'U')[0].toUpperCase()}</span>
-                    }
+                      : <span>{(user?.name || 'U')[0].toUpperCase()}</span>}
                   </div>
-                  <span className="pw-avatar-name">{user?.name?.split(' ')[0]}</span>
+                  <span className="ynav-avatar-name">{user?.name?.split(' ')[0]}</span>
                   <i className="ti ti-chevron-down" />
                 </button>
                 {userMenuOpen && (
-                  <div className="pw-dropdown">
-                    <div className="pw-dropdown-header">
-                      <div className="pw-dropdown-name">{user?.name}</div>
-                      <div className="pw-dropdown-role">{role}</div>
+                  <div className="ynav-dropdown">
+                    <div className="ynav-dropdown-header">
+                      <div className="ynav-dropdown-name">{user?.name}</div>
+                      <div className="ynav-dropdown-role">{role}</div>
                     </div>
-                    <button className="pw-dropdown-item" onClick={() => { navigate(ROLE_REDIRECT[role] || '/'); setUserMenuOpen(false); }}>
+                    <button className="ynav-dropdown-item" onClick={() => { navigate(ROLE_REDIRECT[role] || '/'); setUserMenuOpen(false); }}>
                       <i className="ti ti-layout-dashboard" /> Dashboard
                     </button>
-                    <button className="pw-dropdown-item pw-dropdown-item--danger" onClick={handleLogout}>
+                    <button className="ynav-dropdown-item ynav-dropdown-item--danger" onClick={handleLogout}>
                       <i className="ti ti-logout" /> Logout
                     </button>
                   </div>
@@ -110,42 +108,38 @@ export default function Navbar() {
               </div>
             ) : (
               <>
-                <Link to="/login" className="pw-btn-ghost">Login</Link>
-                <Link to="/signup" className="pw-btn-outline">Sign Up</Link>
-                <button className="pw-btn-primary" onClick={() => setGetStartedOpen(true)}>
+                <Link to="/login" className="ynav-btn-ghost">Login</Link>
+                <Link to="/signup" className="ynav-btn-outline">Sign Up</Link>
+                <button className="ynav-btn-primary" onClick={() => setGetStartedOpen(true)}>
                   Get Started <i className="ti ti-arrow-right" />
                 </button>
               </>
             )}
           </div>
 
-          {/* Mobile Hamburger */}
-          <button className="pw-hamburger" onClick={() => setMobileOpen(v => !v)} aria-label="Toggle menu">
+          <button className="ynav-hamburger" onClick={() => setMobileOpen(v => !v)} aria-label="Toggle menu">
             <i className={`ti ${mobileOpen ? 'ti-x' : 'ti-menu-2'}`} />
           </button>
         </div>
 
-        {/* Mobile Menu */}
         {mobileOpen && (
-          <div className="pw-mobile-menu">
+          <div className="ynav-mobile">
             {navLinks.map(l => (
-              <Link key={l.to} to={l.to} className={`pw-mobile-link${isActive(l.to) ? ' active' : ''}`}>
+              <Link key={l.to} to={l.to} className={`ynav-mobile-link${isActive(l.to) ? ' active' : ''}`}>
                 {l.label}
               </Link>
             ))}
-            <div className="pw-mobile-actions">
+            <div className="ynav-mobile-actions">
               {isAuthenticated ? (
                 <>
-                  <button className="pw-btn-outline w-full" onClick={() => navigate(ROLE_REDIRECT[role] || '/')}>
-                    <i className="ti ti-layout-dashboard" /> Dashboard
-                  </button>
-                  <button className="pw-btn-ghost w-full" onClick={handleLogout}>Logout</button>
+                  <button className="ynav-btn-outline w-full" onClick={() => navigate(ROLE_REDIRECT[role] || '/')}>Dashboard</button>
+                  <button className="ynav-btn-ghost w-full" onClick={handleLogout}>Logout</button>
                 </>
               ) : (
                 <>
-                  <Link to="/login" className="pw-btn-ghost w-full">Login</Link>
-                  <Link to="/signup" className="pw-btn-outline w-full">Sign Up</Link>
-                  <button className="pw-btn-primary w-full" onClick={() => setGetStartedOpen(true)}>Get Started</button>
+                  <Link to="/login" className="ynav-btn-ghost w-full">Login</Link>
+                  <Link to="/signup" className="ynav-btn-outline w-full">Sign Up</Link>
+                  <button className="ynav-btn-primary w-full" onClick={() => setGetStartedOpen(true)}>Get Started</button>
                 </>
               )}
             </div>
@@ -159,140 +153,156 @@ export default function Navbar() {
 }
 
 const CSS = `
-  .pw-nav {
+  .ynav {
     position: fixed; top: 0; left: 0; right: 0; z-index: 1000;
-    background: rgba(255,255,255,0.85);
-    backdrop-filter: blur(16px);
-    border-bottom: 1px solid rgba(219,227,237,0.6);
-    transition: box-shadow 0.3s, background 0.3s;
+    background: rgba(15,23,42,0.6);
+    backdrop-filter: blur(20px) saturate(180%);
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    border-bottom: 1px solid rgba(255,255,255,0.06);
+    transition: all 0.3s ease;
   }
-  .pw-nav--scrolled {
-    background: rgba(255,255,255,0.97);
-    box-shadow: 0 2px 24px rgba(31,61,99,0.10);
+  .ynav--scrolled {
+    background: rgba(15,23,42,0.92);
+    border-bottom-color: rgba(37,99,235,0.2);
+    box-shadow: 0 4px 32px rgba(0,0,0,0.4), 0 0 0 1px rgba(37,99,235,0.1);
   }
-  .pw-nav-inner {
+  .ynav-inner {
     max-width: 1200px; margin: 0 auto;
-    padding: 0 24px;
-    height: 68px;
+    padding: 0 24px; height: 68px;
     display: flex; align-items: center; gap: 32px;
   }
-  .pw-logo {
+  .ynav-logo {
     display: flex; align-items: center; gap: 10px;
     text-decoration: none; flex-shrink: 0;
   }
-  .pw-logo-icon {
-    width: 36px; height: 36px;
-    background: linear-gradient(135deg, #1f3d63, #3f7da0);
-    border-radius: 10px;
+  .ynav-logo-icon {
+    width: 36px; height: 36px; border-radius: 10px;
+    background: linear-gradient(135deg, #1E3A8A, #2563EB);
     display: flex; align-items: center; justify-content: center;
     color: #fff; font-weight: 800; font-size: 18px;
+    position: relative; overflow: hidden;
+    box-shadow: 0 0 20px rgba(37,99,235,0.5);
   }
-  .pw-logo-text {
-    font-size: 18px; font-weight: 800; color: #1f3d63; letter-spacing: -0.3px;
+  .ynav-logo-icon span { position: relative; z-index: 1; }
+  .ynav-logo-glow {
+    position: absolute; inset: -4px;
+    background: radial-gradient(circle, rgba(37,99,235,0.6), transparent 70%);
+    animation: logo-pulse 2s ease-in-out infinite;
   }
-  .pw-logo-text span { color: #3f7da0; }
-  .pw-nav-links {
-    display: flex; align-items: center; gap: 4px; flex: 1;
+  @keyframes logo-pulse { 0%,100%{opacity:0.6} 50%{opacity:1} }
+  .ynav-logo-text {
+    font-size: 18px; font-weight: 800; color: #F1F5F9; letter-spacing: -0.3px;
   }
-  .pw-nav-link {
+  .ynav-logo-text span { color: #2563EB; }
+  .ynav-links {
+    display: flex; align-items: center; gap: 2px; flex: 1;
+  }
+  .ynav-link {
     padding: 8px 14px; border-radius: 8px;
-    font-size: 14px; font-weight: 600; color: #536987;
-    text-decoration: none; transition: color 0.2s, background 0.2s;
+    font-size: 14px; font-weight: 600; color: #94A3B8;
+    text-decoration: none; transition: all 0.2s;
+    position: relative;
   }
-  .pw-nav-link:hover, .pw-nav-link.active {
-    color: #1f3d63; background: rgba(31,61,99,0.07);
+  .ynav-link:hover { color: #F1F5F9; background: rgba(255,255,255,0.06); }
+  .ynav-link.active { color: #F1F5F9; }
+  .ynav-link-dot {
+    position: absolute; bottom: 4px; left: 50%; transform: translateX(-50%);
+    width: 4px; height: 4px; border-radius: 50%;
+    background: #2563EB;
+    box-shadow: 0 0 6px rgba(37,99,235,0.8);
   }
-  .pw-nav-actions {
+  .ynav-actions {
     display: flex; align-items: center; gap: 10px; flex-shrink: 0;
   }
-  .pw-btn-ghost {
+  .ynav-btn-ghost {
     padding: 8px 16px; border-radius: 8px;
-    font-size: 14px; font-weight: 600; color: #1f3d63;
+    font-size: 14px; font-weight: 600; color: #94A3B8;
     background: none; border: none; cursor: pointer;
     text-decoration: none; display: inline-flex; align-items: center;
-    transition: background 0.2s;
+    transition: all 0.2s;
   }
-  .pw-btn-ghost:hover { background: rgba(31,61,99,0.07); }
-  .pw-btn-outline {
+  .ynav-btn-ghost:hover { color: #F1F5F9; background: rgba(255,255,255,0.06); }
+  .ynav-btn-outline {
     padding: 8px 18px; border-radius: 8px;
-    font-size: 14px; font-weight: 600; color: #1f3d63;
-    background: none; border: 1.5px solid #1f3d63; cursor: pointer;
+    font-size: 14px; font-weight: 600; color: #F1F5F9;
+    background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); cursor: pointer;
     text-decoration: none; display: inline-flex; align-items: center;
-    transition: background 0.2s, color 0.2s;
+    transition: all 0.2s;
   }
-  .pw-btn-outline:hover { background: #1f3d63; color: #fff; }
-  .pw-btn-primary {
+  .ynav-btn-outline:hover { background: rgba(255,255,255,0.12); border-color: rgba(255,255,255,0.2); }
+  .ynav-btn-primary {
     padding: 9px 20px; border-radius: 8px;
     font-size: 14px; font-weight: 700; color: #fff;
-    background: linear-gradient(135deg, #1f3d63, #3f7da0);
+    background: linear-gradient(135deg, #1E3A8A, #2563EB);
     border: none; cursor: pointer;
     display: inline-flex; align-items: center; gap: 6px;
-    transition: opacity 0.2s, transform 0.15s;
-    text-decoration: none;
+    box-shadow: 0 4px 20px rgba(37,99,235,0.4);
+    transition: all 0.2s; text-decoration: none;
   }
-  .pw-btn-primary:hover { opacity: 0.9; transform: translateY(-1px); }
-  .pw-btn-primary .ti { font-size: 14px; }
-  .pw-avatar-btn {
+  .ynav-btn-primary:hover { transform: translateY(-1px); box-shadow: 0 6px 28px rgba(37,99,235,0.55); }
+  .ynav-btn-primary .ti { font-size: 13px; }
+  .ynav-avatar-btn {
     display: flex; align-items: center; gap: 8px;
-    background: none; border: none; cursor: pointer;
-    padding: 6px 10px; border-radius: 10px;
-    transition: background 0.2s;
+    background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1); cursor: pointer;
+    padding: 6px 12px; border-radius: 10px; transition: all 0.2s;
   }
-  .pw-avatar-btn:hover { background: rgba(31,61,99,0.07); }
-  .pw-avatar {
-    width: 34px; height: 34px; border-radius: 50%;
-    background: linear-gradient(135deg, #1f3d63, #3f7da0);
+  .ynav-avatar-btn:hover { background: rgba(255,255,255,0.1); }
+  .ynav-avatar {
+    width: 30px; height: 30px; border-radius: 50%;
+    background: linear-gradient(135deg, #1E3A8A, #2563EB);
     display: flex; align-items: center; justify-content: center;
     overflow: hidden; flex-shrink: 0;
   }
-  .pw-avatar img { width: 100%; height: 100%; object-fit: cover; }
-  .pw-avatar span { color: #fff; font-weight: 700; font-size: 14px; }
-  .pw-avatar-name { font-size: 14px; font-weight: 600; color: #1f3d63; }
-  .pw-avatar-btn .ti { font-size: 13px; color: #536987; }
-  .pw-user-menu { position: relative; }
-  .pw-dropdown {
-    position: absolute; top: calc(100% + 8px); right: 0;
-    background: #fff; border: 1px solid #dbe3ed;
-    border-radius: 12px; box-shadow: 0 8px 32px rgba(31,61,99,0.14);
+  .ynav-avatar img { width: 100%; height: 100%; object-fit: cover; }
+  .ynav-avatar span { color: #fff; font-weight: 700; font-size: 13px; }
+  .ynav-avatar-name { font-size: 14px; font-weight: 600; color: #F1F5F9; }
+  .ynav-avatar-btn .ti { font-size: 12px; color: #64748B; }
+  .ynav-user { position: relative; }
+  .ynav-dropdown {
+    position: absolute; top: calc(100% + 10px); right: 0;
+    background: #1E293B; border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 14px; box-shadow: 0 20px 60px rgba(0,0,0,0.5);
     min-width: 200px; overflow: hidden; z-index: 100;
+    animation: dropdown-in 0.15s ease;
   }
-  .pw-dropdown-header {
-    padding: 14px 16px 10px; border-bottom: 1px solid #f0f4f8;
+  @keyframes dropdown-in { from{opacity:0;transform:translateY(-6px)} to{opacity:1;transform:translateY(0)} }
+  .ynav-dropdown-header {
+    padding: 14px 16px 10px; border-bottom: 1px solid rgba(255,255,255,0.06);
   }
-  .pw-dropdown-name { font-size: 14px; font-weight: 700; color: #1f3d63; }
-  .pw-dropdown-role { font-size: 12px; color: #536987; text-transform: capitalize; margin-top: 2px; }
-  .pw-dropdown-item {
+  .ynav-dropdown-name { font-size: 14px; font-weight: 700; color: #F1F5F9; }
+  .ynav-dropdown-role { font-size: 12px; color: #64748B; text-transform: capitalize; margin-top: 2px; }
+  .ynav-dropdown-item {
     width: 100%; padding: 11px 16px;
     display: flex; align-items: center; gap: 10px;
-    font-size: 14px; font-weight: 500; color: #172033;
+    font-size: 14px; font-weight: 500; color: #CBD5E1;
     background: none; border: none; cursor: pointer;
     transition: background 0.15s; text-align: left;
   }
-  .pw-dropdown-item:hover { background: #f5f8fc; }
-  .pw-dropdown-item .ti { font-size: 16px; color: #536987; }
-  .pw-dropdown-item--danger { color: #e12e2a; }
-  .pw-dropdown-item--danger .ti { color: #e12e2a; }
-  .pw-hamburger {
+  .ynav-dropdown-item:hover { background: rgba(255,255,255,0.06); color: #F1F5F9; }
+  .ynav-dropdown-item .ti { font-size: 16px; color: #64748B; }
+  .ynav-dropdown-item--danger { color: #F87171; }
+  .ynav-dropdown-item--danger .ti { color: #F87171; }
+  .ynav-hamburger {
     display: none; background: none; border: none; cursor: pointer;
-    font-size: 22px; color: #1f3d63; padding: 6px; margin-left: auto;
+    font-size: 22px; color: #94A3B8; padding: 6px; margin-left: auto;
   }
-  .pw-mobile-menu {
+  .ynav-mobile {
     display: none; flex-direction: column;
-    padding: 12px 24px 20px; border-top: 1px solid #f0f4f8;
-    background: rgba(255,255,255,0.98);
+    padding: 12px 24px 20px; border-top: 1px solid rgba(255,255,255,0.06);
+    background: rgba(15,23,42,0.98);
   }
-  .pw-mobile-link {
-    padding: 12px 4px; font-size: 15px; font-weight: 600; color: #536987;
-    text-decoration: none; border-bottom: 1px solid #f0f4f8;
+  .ynav-mobile-link {
+    padding: 12px 4px; font-size: 15px; font-weight: 600; color: #94A3B8;
+    text-decoration: none; border-bottom: 1px solid rgba(255,255,255,0.04);
     transition: color 0.2s;
   }
-  .pw-mobile-link:hover, .pw-mobile-link.active { color: #1f3d63; }
-  .pw-mobile-actions { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
+  .ynav-mobile-link:hover, .ynav-mobile-link.active { color: #F1F5F9; }
+  .ynav-mobile-actions { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
   .w-full { width: 100%; justify-content: center; }
   @media (max-width: 900px) {
-    .pw-nav-links { display: none; }
-    .pw-nav-actions { display: none; }
-    .pw-hamburger { display: flex; }
-    .pw-mobile-menu { display: flex; }
+    .ynav-links { display: none; }
+    .ynav-actions { display: none; }
+    .ynav-hamburger { display: flex; }
+    .ynav-mobile { display: flex; }
   }
 `;
