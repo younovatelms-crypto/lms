@@ -16,9 +16,9 @@ export default function AboutTeamGrid() {
           key={t.name}
           style={{
             borderRadius: 18,
-            background: 'rgba(255,255,255,0.86)',
+            background: '#FFFFFF',
             border: `1px solid ${youvaTheme.colors.borderSoft}`,
-            boxShadow: '0 18px 50px rgba(31,61,99,0.05)',
+            boxShadow: '0 18px 50px rgba(30,58,138,0.06)',
             padding: 16,
             minHeight: 110,
           }}
@@ -27,7 +27,7 @@ export default function AboutTeamGrid() {
             width: 44,
             height: 44,
             borderRadius: 16,
-            background: 'linear-gradient(135deg, rgba(31,61,99,0.10), rgba(63,125,160,0.14))',
+            background: 'linear-gradient(135deg, rgba(30,58,138,0.08), rgba(63,125,160,0.14))',
             border: '1px solid rgba(219,227,237,0.9)',
             display: 'flex',
             alignItems: 'center',

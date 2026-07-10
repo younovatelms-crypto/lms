@@ -48,7 +48,7 @@ export default function Contact() {
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 0.95fr', gap: 16 }}>
           <form
             onSubmit={submit}
-            style={{ borderRadius: 22, background: 'rgba(255,255,255,0.86)', border: `1px solid ${youvaTheme.colors.borderSoft}`, padding: 18, boxShadow: youvaTheme.shadow.soft }}
+            style={{ borderRadius: 22, background: '#FFFFFF', border: `1px solid ${youvaTheme.colors.borderSoft}`, padding: 18, boxShadow: youvaTheme.shadow.soft }}
           >
             <div style={{ fontSize: 14, fontWeight: 1000, color: youvaTheme.colors.text }}>Contact Form</div>
             <div style={{ marginTop: 10, color: youvaTheme.colors.muted, fontWeight: 850, lineHeight: 1.9 }}>
@@ -99,7 +99,7 @@ export default function Contact() {
                 padding: '12px 14px',
                 borderRadius: 14,
                 border: 'none',
-                background: 'linear-gradient(135deg, #1f3d63, #3f7da0)',
+                background: 'linear-gradient(135deg,#1E3A8A,#2563EB)',
                 color: '#fff',
                 fontWeight: 1000,
                 cursor: 'pointer',

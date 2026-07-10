@@ -67,8 +67,8 @@ export default function Footer() {
 
 const CSS = `
   .pw-footer {
-    background: #0f1e37;
-    color: #a9bad0;
+    background: #1E293B;
+    color: #94A3B8;
     padding: 64px 24px 0;
     margin-top: 80px;
   }
@@ -85,47 +85,47 @@ const CSS = `
   }
   .pw-footer-logo-icon {
     width: 36px; height: 36px;
-    background: linear-gradient(135deg, #3f7da0, #1f3d63);
+    background: linear-gradient(135deg, #1E3A8A, #2563EB);
     border-radius: 10px;
     display: flex; align-items: center; justify-content: center;
     color: #fff; font-weight: 800; font-size: 18px;
   }
   .pw-footer-logo-text {
-    font-size: 18px; font-weight: 800; color: #fff;
+    font-size: 18px; font-weight: 800; color: #F1F5F9;
   }
-  .pw-footer-logo-text span { color: #3f7da0; }
+  .pw-footer-logo-text span { color: #3B82F6; }
   .pw-footer-tagline {
-    font-size: 14px; line-height: 1.7; color: #7a8ba4; margin-bottom: 20px;
+    font-size: 14px; line-height: 1.7; color: #94A3B8; margin-bottom: 20px;
   }
   .pw-footer-socials { display: flex; gap: 10px; }
   .pw-social-link {
     width: 36px; height: 36px; border-radius: 8px;
     background: rgba(255,255,255,0.07);
     display: flex; align-items: center; justify-content: center;
-    color: #a9bad0; font-size: 17px; text-decoration: none;
+    color: #94A3B8; font-size: 17px; text-decoration: none;
     transition: background 0.2s, color 0.2s;
   }
-  .pw-social-link:hover { background: #3f7da0; color: #fff; }
+  .pw-social-link:hover { background: #2563EB; color: #fff; }
   .pw-footer-col h4 {
-    font-size: 13px; font-weight: 700; color: #fff;
+    font-size: 13px; font-weight: 700; color: #F1F5F9;
     text-transform: uppercase; letter-spacing: 0.8px;
     margin-bottom: 16px;
   }
   .pw-footer-col a {
-    display: block; font-size: 14px; color: #7a8ba4;
+    display: block; font-size: 14px; color: #94A3B8;
     text-decoration: none; margin-bottom: 10px;
     transition: color 0.2s;
   }
-  .pw-footer-col a:hover { color: #fff; }
+  .pw-footer-col a:hover { color: #F1F5F9; }
   .pw-footer-bottom {
     max-width: 1200px; margin: 0 auto;
     padding: 20px 0;
     display: flex; align-items: center; justify-content: space-between;
-    font-size: 13px; color: #536987;
+    font-size: 13px; color: #64748B;
   }
   .pw-footer-legal { display: flex; gap: 20px; }
-  .pw-footer-legal a { color: #536987; text-decoration: none; transition: color 0.2s; }
-  .pw-footer-legal a:hover { color: #fff; }
+  .pw-footer-legal a { color: #64748B; text-decoration: none; transition: color 0.2s; }
+  .pw-footer-legal a:hover { color: #F1F5F9; }
   @media (max-width: 900px) {
     .pw-footer-inner { grid-template-columns: 1fr 1fr; gap: 32px; }
   }

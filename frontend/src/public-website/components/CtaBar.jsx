@@ -9,9 +9,9 @@ export default function CtaBar({ headline = 'Ready to Start Your AI Journey?' })
     <div style={{
       borderRadius: 26,
       background:
-        'radial-gradient(circle at 15% 20%, rgba(124,58,237,0.18), transparent 38%), radial-gradient(circle at 85% 10%, rgba(63,125,160,0.22), transparent 42%), linear-gradient(135deg, rgba(31,61,99,0.10), rgba(63,125,160,0.12))',
+        'radial-gradient(circle at 15% 20%, rgba(124,58,237,0.18), transparent 38%), radial-gradient(circle at 85% 10%, rgba(63,125,160,0.22), transparent 42%), linear-gradient(135deg, rgba(30,58,138,0.08), rgba(37,99,235,0.08))',
       border: `1px solid rgba(219,227,237,0.9)`,
-      boxShadow: '0 30px 100px rgba(31,61,99,0.08)',
+      boxShadow: '0 30px 100px rgba(30,58,138,0.06)',
       padding: 20,
       display: 'flex',
       alignItems: 'center',

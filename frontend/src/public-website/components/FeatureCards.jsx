@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useScrollReveal } from './SectionShell';
 
 const KIND_COLORS = {
-  accent: { bg: 'rgba(124,58,237,0.12)', border: 'rgba(124,58,237,0.25)', color: '#A78BFA' },
+  accent: { bg: 'rgba(37,99,235,0.08)', border: 'rgba(124,58,237,0.25)', color: '#A78BFA' },
   teal:   { bg: 'rgba(6,182,212,0.12)',  border: 'rgba(6,182,212,0.25)',  color: '#22D3EE' },
   brand:  { bg: 'rgba(37,99,235,0.12)',  border: 'rgba(37,99,235,0.25)',  color: '#60A5FA' },
 };

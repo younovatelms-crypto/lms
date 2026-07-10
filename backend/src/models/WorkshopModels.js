@@ -64,10 +64,34 @@ const workshopCertificateSchema = new mongoose.Schema({
 
 workshopCertificateSchema.index({ workshopId: 1, studentId: 1 }, { unique: true });
 
+// ── WorkshopPublicRegistration (public landing page registrations — no login required) ──
+const workshopPublicRegistrationSchema = new mongoose.Schema({
+  workshopId:          { type: mongoose.Schema.Types.ObjectId, ref: 'Workshop', required: true },
+  workshopName:        { type: String, default: '' },
+  fullName:            { type: String, required: true, trim: true },
+  email:               { type: String, required: true, lowercase: true, trim: true },
+  phone:               { type: String, default: '', trim: true },
+  whatsapp:            { type: String, default: '', trim: true },
+  college:             { type: String, default: '', trim: true },
+  qualification:       { type: String, default: '', trim: true },
+  city:                { type: String, default: '', trim: true },
+  state:               { type: String, default: '', trim: true },
+  experience:          { type: String, default: '' },
+  linkedin:            { type: String, default: '' },
+  github:              { type: String, default: '' },
+  registrationStatus:  { type: String, enum: ['Registered', 'Approved', 'Rejected', 'Cancelled'], default: 'Registered' },
+  registrationDate:    { type: Date, default: Date.now },
+}, { timestamps: true, collection: 'workshopRegistrations' });
+
+workshopPublicRegistrationSchema.index({ workshopId: 1, email: 1 }, { unique: true });
+workshopPublicRegistrationSchema.index({ workshopId: 1 });
+workshopPublicRegistrationSchema.index({ email: 1 });
+
 module.exports = {
-  WorkshopRegistration: mongoose.models.WorkshopRegistration || mongoose.model('WorkshopRegistration', workshopRegistrationSchema),
-  WorkshopAttendance:   mongoose.models.WorkshopAttendance   || mongoose.model('WorkshopAttendance',   workshopAttendanceSchema),
-  WorkshopResource:     mongoose.models.WorkshopResource     || mongoose.model('WorkshopResource',     workshopResourceSchema),
-  WorkshopFeedback:     mongoose.models.WorkshopFeedback     || mongoose.model('WorkshopFeedback',     workshopFeedbackSchema),
-  WorkshopCertificate:  mongoose.models.WorkshopCertificate  || mongoose.model('WorkshopCertificate',  workshopCertificateSchema),
+  WorkshopRegistration:       mongoose.models.WorkshopRegistration       || mongoose.model('WorkshopRegistration',       workshopRegistrationSchema),
+  WorkshopAttendance:         mongoose.models.WorkshopAttendance         || mongoose.model('WorkshopAttendance',         workshopAttendanceSchema),
+  WorkshopResource:           mongoose.models.WorkshopResource           || mongoose.model('WorkshopResource',           workshopResourceSchema),
+  WorkshopFeedback:           mongoose.models.WorkshopFeedback           || mongoose.model('WorkshopFeedback',           workshopFeedbackSchema),
+  WorkshopCertificate:        mongoose.models.WorkshopCertificate        || mongoose.model('WorkshopCertificate',        workshopCertificateSchema),
+  WorkshopPublicRegistration: mongoose.models.WorkshopPublicRegistration || mongoose.model('WorkshopPublicRegistration', workshopPublicRegistrationSchema),
 };

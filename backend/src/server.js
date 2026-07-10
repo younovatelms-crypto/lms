@@ -37,6 +37,7 @@ const subjectContentRoutes = require('./routes/subjectContentRoutes');
 const subscriptionRoutes = require('./routes/courseSubscriptionRoutes');
 const livekitWebhook     = require('./routes/livekitWebhook');
 const sessionCtrl        = require('./controllers/sessionController');
+const workshopRoutes     = require('./routes/workshopRoutes');
 
 const app    = express();
 const server = http.createServer(app);
@@ -123,6 +124,7 @@ app.use('/api/users',          userRoutes);
 app.use('/api/courses',        courseRoutes);
 app.use('/api/courses_subject', subjectContentRoutes);
 app.use('/api/subscriptions',  subscriptionRoutes);
+app.use('/api/workshops',      workshopRoutes);
 
 
 // ── 404 catch-all ─────────────────────────────────────────────────────────────

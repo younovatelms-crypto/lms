@@ -110,7 +110,7 @@ export default function PremiumAIHeroScene() {
             width: '72%',
             height: '72%',
             borderRadius: '50%',
-            border: `1px solid rgba(124,58,237,0.12)`,
+            border: `1px solid rgba(37,99,235,0.08)`,
             transform: 'rotate(60deg)',
             animation: 'y-ai-orbit-rev 14s linear infinite',
           }}

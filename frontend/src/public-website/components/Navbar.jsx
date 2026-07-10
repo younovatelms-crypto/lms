@@ -155,16 +155,16 @@ export default function Navbar() {
 const CSS = `
   .ynav {
     position: fixed; top: 0; left: 0; right: 0; z-index: 1000;
-    background: rgba(15,23,42,0.6);
-    backdrop-filter: blur(20px) saturate(180%);
-    -webkit-backdrop-filter: blur(20px) saturate(180%);
-    border-bottom: 1px solid rgba(255,255,255,0.06);
+    background: rgba(255,255,255,0.95);
+    backdrop-filter: blur(12px) saturate(180%);
+    -webkit-backdrop-filter: blur(12px) saturate(180%);
+    border-bottom: 1px solid #E2E8F0;
     transition: all 0.3s ease;
   }
   .ynav--scrolled {
-    background: rgba(15,23,42,0.92);
-    border-bottom-color: rgba(37,99,235,0.2);
-    box-shadow: 0 4px 32px rgba(0,0,0,0.4), 0 0 0 1px rgba(37,99,235,0.1);
+    background: rgba(255,255,255,0.98);
+    border-bottom-color: #E2E8F0;
+    box-shadow: 0 1px 3px rgba(15,23,42,0.06), 0 4px 16px rgba(30,58,138,0.08);
   }
   .ynav-inner {
     max-width: 1200px; margin: 0 auto;
@@ -181,17 +181,17 @@ const CSS = `
     display: flex; align-items: center; justify-content: center;
     color: #fff; font-weight: 800; font-size: 18px;
     position: relative; overflow: hidden;
-    box-shadow: 0 0 20px rgba(37,99,235,0.5);
+    box-shadow: 0 4px 12px rgba(30,58,138,0.25);
   }
   .ynav-logo-icon span { position: relative; z-index: 1; }
   .ynav-logo-glow {
     position: absolute; inset: -4px;
-    background: radial-gradient(circle, rgba(37,99,235,0.6), transparent 70%);
+    background: radial-gradient(circle, rgba(37,99,235,0.3), transparent 70%);
     animation: logo-pulse 2s ease-in-out infinite;
   }
   @keyframes logo-pulse { 0%,100%{opacity:0.6} 50%{opacity:1} }
   .ynav-logo-text {
-    font-size: 18px; font-weight: 800; color: #F1F5F9; letter-spacing: -0.3px;
+    font-size: 18px; font-weight: 800; color: #0F172A; letter-spacing: -0.3px;
   }
   .ynav-logo-text span { color: #2563EB; }
   .ynav-links {
@@ -199,54 +199,53 @@ const CSS = `
   }
   .ynav-link {
     padding: 8px 14px; border-radius: 8px;
-    font-size: 14px; font-weight: 600; color: #94A3B8;
+    font-size: 14px; font-weight: 600; color: #475569;
     text-decoration: none; transition: all 0.2s;
     position: relative;
   }
-  .ynav-link:hover { color: #F1F5F9; background: rgba(255,255,255,0.06); }
-  .ynav-link.active { color: #F1F5F9; }
+  .ynav-link:hover { color: #0F172A; background: #F1F5F9; }
+  .ynav-link.active { color: #1E3A8A; }
   .ynav-link-dot {
     position: absolute; bottom: 4px; left: 50%; transform: translateX(-50%);
     width: 4px; height: 4px; border-radius: 50%;
     background: #2563EB;
-    box-shadow: 0 0 6px rgba(37,99,235,0.8);
   }
   .ynav-actions {
     display: flex; align-items: center; gap: 10px; flex-shrink: 0;
   }
   .ynav-btn-ghost {
     padding: 8px 16px; border-radius: 8px;
-    font-size: 14px; font-weight: 600; color: #94A3B8;
+    font-size: 14px; font-weight: 600; color: #475569;
     background: none; border: none; cursor: pointer;
     text-decoration: none; display: inline-flex; align-items: center;
     transition: all 0.2s;
   }
-  .ynav-btn-ghost:hover { color: #F1F5F9; background: rgba(255,255,255,0.06); }
+  .ynav-btn-ghost:hover { color: #0F172A; background: #F1F5F9; }
   .ynav-btn-outline {
     padding: 8px 18px; border-radius: 8px;
-    font-size: 14px; font-weight: 600; color: #F1F5F9;
-    background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); cursor: pointer;
+    font-size: 14px; font-weight: 600; color: #1E3A8A;
+    background: #EEF4FF; border: 1px solid #BFDBFE; cursor: pointer;
     text-decoration: none; display: inline-flex; align-items: center;
     transition: all 0.2s;
   }
-  .ynav-btn-outline:hover { background: rgba(255,255,255,0.12); border-color: rgba(255,255,255,0.2); }
+  .ynav-btn-outline:hover { background: #DBEAFE; border-color: #93C5FD; }
   .ynav-btn-primary {
     padding: 9px 20px; border-radius: 8px;
     font-size: 14px; font-weight: 700; color: #fff;
     background: linear-gradient(135deg, #1E3A8A, #2563EB);
     border: none; cursor: pointer;
     display: inline-flex; align-items: center; gap: 6px;
-    box-shadow: 0 4px 20px rgba(37,99,235,0.4);
+    box-shadow: 0 4px 12px rgba(30,58,138,0.25);
     transition: all 0.2s; text-decoration: none;
   }
-  .ynav-btn-primary:hover { transform: translateY(-1px); box-shadow: 0 6px 28px rgba(37,99,235,0.55); }
+  .ynav-btn-primary:hover { transform: translateY(-1px); box-shadow: 0 6px 20px rgba(30,58,138,0.35); }
   .ynav-btn-primary .ti { font-size: 13px; }
   .ynav-avatar-btn {
     display: flex; align-items: center; gap: 8px;
-    background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1); cursor: pointer;
+    background: #F8FAFC; border: 1px solid #E2E8F0; cursor: pointer;
     padding: 6px 12px; border-radius: 10px; transition: all 0.2s;
   }
-  .ynav-avatar-btn:hover { background: rgba(255,255,255,0.1); }
+  .ynav-avatar-btn:hover { background: #F1F5F9; border-color: #CBD5E1; }
   .ynav-avatar {
     width: 30px; height: 30px; border-radius: 50%;
     background: linear-gradient(135deg, #1E3A8A, #2563EB);
@@ -255,48 +254,48 @@ const CSS = `
   }
   .ynav-avatar img { width: 100%; height: 100%; object-fit: cover; }
   .ynav-avatar span { color: #fff; font-weight: 700; font-size: 13px; }
-  .ynav-avatar-name { font-size: 14px; font-weight: 600; color: #F1F5F9; }
-  .ynav-avatar-btn .ti { font-size: 12px; color: #64748B; }
+  .ynav-avatar-name { font-size: 14px; font-weight: 600; color: #0F172A; }
+  .ynav-avatar-btn .ti { font-size: 12px; color: #94A3B8; }
   .ynav-user { position: relative; }
   .ynav-dropdown {
     position: absolute; top: calc(100% + 10px); right: 0;
-    background: #1E293B; border: 1px solid rgba(255,255,255,0.1);
-    border-radius: 14px; box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+    background: #FFFFFF; border: 1px solid #E2E8F0;
+    border-radius: 14px; box-shadow: 0 4px 12px rgba(15,23,42,0.10), 0 16px 40px rgba(30,58,138,0.12);
     min-width: 200px; overflow: hidden; z-index: 100;
     animation: dropdown-in 0.15s ease;
   }
   @keyframes dropdown-in { from{opacity:0;transform:translateY(-6px)} to{opacity:1;transform:translateY(0)} }
   .ynav-dropdown-header {
-    padding: 14px 16px 10px; border-bottom: 1px solid rgba(255,255,255,0.06);
+    padding: 14px 16px 10px; border-bottom: 1px solid #F1F5F9;
   }
-  .ynav-dropdown-name { font-size: 14px; font-weight: 700; color: #F1F5F9; }
+  .ynav-dropdown-name { font-size: 14px; font-weight: 700; color: #0F172A; }
   .ynav-dropdown-role { font-size: 12px; color: #64748B; text-transform: capitalize; margin-top: 2px; }
   .ynav-dropdown-item {
     width: 100%; padding: 11px 16px;
     display: flex; align-items: center; gap: 10px;
-    font-size: 14px; font-weight: 500; color: #CBD5E1;
+    font-size: 14px; font-weight: 500; color: #334155;
     background: none; border: none; cursor: pointer;
     transition: background 0.15s; text-align: left;
   }
-  .ynav-dropdown-item:hover { background: rgba(255,255,255,0.06); color: #F1F5F9; }
-  .ynav-dropdown-item .ti { font-size: 16px; color: #64748B; }
-  .ynav-dropdown-item--danger { color: #F87171; }
-  .ynav-dropdown-item--danger .ti { color: #F87171; }
+  .ynav-dropdown-item:hover { background: #F8FAFC; color: #0F172A; }
+  .ynav-dropdown-item .ti { font-size: 16px; color: #94A3B8; }
+  .ynav-dropdown-item--danger { color: #EF4444; }
+  .ynav-dropdown-item--danger .ti { color: #EF4444; }
   .ynav-hamburger {
     display: none; background: none; border: none; cursor: pointer;
-    font-size: 22px; color: #94A3B8; padding: 6px; margin-left: auto;
+    font-size: 22px; color: #475569; padding: 6px; margin-left: auto;
   }
   .ynav-mobile {
     display: none; flex-direction: column;
-    padding: 12px 24px 20px; border-top: 1px solid rgba(255,255,255,0.06);
-    background: rgba(15,23,42,0.98);
+    padding: 12px 24px 20px; border-top: 1px solid #E2E8F0;
+    background: #FFFFFF;
   }
   .ynav-mobile-link {
-    padding: 12px 4px; font-size: 15px; font-weight: 600; color: #94A3B8;
-    text-decoration: none; border-bottom: 1px solid rgba(255,255,255,0.04);
+    padding: 12px 4px; font-size: 15px; font-weight: 600; color: #475569;
+    text-decoration: none; border-bottom: 1px solid #F1F5F9;
     transition: color 0.2s;
   }
-  .ynav-mobile-link:hover, .ynav-mobile-link.active { color: #F1F5F9; }
+  .ynav-mobile-link:hover, .ynav-mobile-link.active { color: #1E3A8A; }
   .ynav-mobile-actions { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
   .w-full { width: 100%; justify-content: center; }
   @media (max-width: 900px) {

@@ -18,8 +18,6 @@ export function useScrollReveal(threshold = 0.15) {
   return [ref, visible];
 }
 
-import { youvaTheme } from './youvaTokens';
-
 export default function SectionShell({
   children,
   paddingY = 64,
@@ -36,10 +34,10 @@ export default function SectionShell({
 
   const background =
     tone === 'secondary'
-      ? 'rgba(15,23,42,0.55)'
+      ? '#EEF4FF'
       : tone === 'alt'
-      ? 'rgba(17,24,39,0.55)'
-      : 'rgba(8,17,32,0.55)';
+      ? '#F1F5F9'
+      : '#F8FAFC';
 
   return (
     <section
@@ -71,23 +69,22 @@ export function Panel({
     <div
       style={{
         borderRadius: radius ?? 22,
-        background: background ?? (dark ? 'rgba(22,33,62,.82)' : youvaTheme.colors.backgroundSecondary),
-        border: `1px solid rgba(255,255,255,.08)`,
-        boxShadow: dark ? '0 15px 45px rgba(0,0,0,.35)' : undefined,
+        background: background ?? '#FFFFFF',
+        border: `1px solid #E2E8F0`,
+        boxShadow: '0 1px 3px rgba(15,23,42,0.06), 0 8px 24px rgba(30,58,138,0.08)',
         padding,
-        backdropFilter: dark ? 'blur(20px)' : 'none',
         transition: hoverable ? 'transform 250ms ease, box-shadow 250ms ease' : undefined,
         ...style,
       }}
       onMouseEnter={(e) => {
-        if (!hoverable || !dark) return;
-        e.currentTarget.style.transform = 'translateY(-8px) scale(1.02)';
-        e.currentTarget.style.boxShadow = '0 15px 55px rgba(0,0,0,.45)';
+        if (!hoverable) return;
+        e.currentTarget.style.transform = 'translateY(-4px)';
+        e.currentTarget.style.boxShadow = '0 4px 12px rgba(15,23,42,0.10), 0 16px 40px rgba(30,58,138,0.12)';
       }}
       onMouseLeave={(e) => {
-        if (!hoverable || !dark) return;
-        e.currentTarget.style.transform = 'translateY(0) scale(1.00)';
-        e.currentTarget.style.boxShadow = '0 15px 45px rgba(0,0,0,.35)';
+        if (!hoverable) return;
+        e.currentTarget.style.transform = 'translateY(0)';
+        e.currentTarget.style.boxShadow = '0 1px 3px rgba(15,23,42,0.06), 0 8px 24px rgba(30,58,138,0.08)';
       }}
     >
       {children}

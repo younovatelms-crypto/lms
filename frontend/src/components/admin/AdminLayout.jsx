@@ -55,8 +55,9 @@ const NAV = [
         label: 'Workshops',
         children: [
           { to: '/admin/workshops/dashboard',   icon: 'layout-dashboard', label: 'Dashboard'          },
-          { to: '/admin/workshops/management',  icon: 'list',             label: 'Workshop Management' },
-          { to: '/admin/workshops/live-sessions', icon: 'video',          label: 'Live Sessions'       },
+          { to: '/admin/workshops/management',     icon: 'list',             label: 'Workshop Management'  },
+          { to: '/admin/workshops/registrations',   icon: 'clipboard-list',   label: 'Registrations'        },
+          { to: '/admin/workshops/live-sessions',   icon: 'video',            label: 'Live Sessions'        },
           { to: '/admin/workshops/attendance',  icon: 'users',            label: 'Attendance'          },
           { to: '/admin/workshops/feedback',    icon: 'star',             label: 'Feedback'            },
           { to: '/admin/workshops/certificates',icon: 'certificate',      label: 'Certificates'        },
