@@ -5,7 +5,23 @@ const fmt = (d) => {
   catch { return d; }
 };
 
-function WorkshopCard({ w, onDetails, onRegister, compact = false }) {
+// Normalize both API shape and legacy mock shape
+const normalize = (w) => ({
+  id:          w._id || w.id,
+  title:       w.title || w.name || 'Workshop',
+  description: w.description || '',
+  trainer:     w.trainerName || w.trainer || w.trainerId?.name || '',
+  date:        w.date || w.startDate,
+  duration:    w.duration ? `${w.duration} min` : '90 min',
+  seats:       w.availableSeats ?? w.seats ?? w.maxSeats ?? 0,
+  isPaid:      w.isPaid ?? (w.feeType === 'Paid') ?? false,
+  hasCert:     w.certificateEnabled ?? w.certificate ?? false,
+  isUpcoming:  ['Published', 'upcoming'].includes(w.status) || !w.status,
+  mode:        w.mode || 'Online',
+});
+
+function WorkshopCard({ w: raw, onDetails, onRegister, compact = false }) {
+  const w = normalize(raw);
   const [hovered, setHovered] = useState(false);
   const [tilt, setTilt] = useState({ x: 0, y: 0 });
   const cardRef = useRef(null);
@@ -18,8 +34,6 @@ function WorkshopCard({ w, onDetails, onRegister, compact = false }) {
     setTilt({ x, y });
   };
 
-  const isUpcoming = w.status === 'upcoming' || !w.status;
-
   return (
     <div
       ref={cardRef}
@@ -28,9 +42,7 @@ function WorkshopCard({ w, onDetails, onRegister, compact = false }) {
       onMouseMove={handleMouseMove}
       style={{
         borderRadius: 20,
-        background: hovered
-          ? 'rgba(255,255,255,0.07)'
-          : 'rgba(255,255,255,0.04)',
+        background: hovered ? 'rgba(255,255,255,0.07)' : 'rgba(255,255,255,0.04)',
         border: `1px solid ${hovered ? 'rgba(37,99,235,0.4)' : 'rgba(255,255,255,0.08)'}`,
         boxShadow: hovered
           ? '0 20px 60px rgba(0,0,0,0.5), 0 0 0 1px rgba(37,99,235,0.2), inset 0 1px 0 rgba(255,255,255,0.1)'
@@ -45,7 +57,6 @@ function WorkshopCard({ w, onDetails, onRegister, compact = false }) {
         position: 'relative', overflow: 'hidden',
       }}
     >
-      {/* Glow overlay on hover */}
       {hovered && (
         <div style={{
           position: 'absolute', inset: 0, borderRadius: 20,
@@ -59,15 +70,15 @@ function WorkshopCard({ w, onDetails, onRegister, compact = false }) {
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
             <span style={{
               padding: '4px 10px', borderRadius: 999, fontSize: 11, fontWeight: 700,
-              background: isUpcoming ? 'rgba(34,197,94,0.12)' : 'rgba(100,116,139,0.15)',
-              border: `1px solid ${isUpcoming ? 'rgba(34,197,94,0.3)' : 'rgba(100,116,139,0.2)'}`,
-              color: isUpcoming ? '#4ADE80' : '#94A3B8',
+              background: w.isUpcoming ? 'rgba(34,197,94,0.12)' : 'rgba(100,116,139,0.15)',
+              border: `1px solid ${w.isUpcoming ? 'rgba(34,197,94,0.3)' : 'rgba(100,116,139,0.2)'}`,
+              color: w.isUpcoming ? '#4ADE80' : '#94A3B8',
             }}>
-              {isUpcoming ? '● Upcoming' : '✓ Completed'}
+              {w.isUpcoming ? '● Upcoming' : '✓ Completed'}
             </span>
             <span style={{
               padding: '4px 10px', borderRadius: 999, fontSize: 11, fontWeight: 700,
-              background: w.isPaid ? 'rgba(124,58,237,0.12)' : 'rgba(6,182,212,0.12)',
+              background: w.isPaid ? 'rgba(37,99,235,0.08)' : 'rgba(6,182,212,0.12)',
               border: `1px solid ${w.isPaid ? 'rgba(124,58,237,0.3)' : 'rgba(6,182,212,0.3)'}`,
               color: w.isPaid ? '#A78BFA' : '#22D3EE',
             }}>
@@ -75,10 +86,10 @@ function WorkshopCard({ w, onDetails, onRegister, compact = false }) {
             </span>
           </div>
           <h3 style={{ fontSize: compact ? 15 : 17, fontWeight: 700, color: '#F1F5F9', lineHeight: 1.3, margin: 0 }}>
-            {w.name}
+            {w.title}
           </h3>
         </div>
-        {w.certificate && (
+        {w.hasCert && (
           <div style={{
             width: 36, height: 36, borderRadius: 10, flexShrink: 0,
             background: 'rgba(37,99,235,0.15)', border: '1px solid rgba(37,99,235,0.3)',
@@ -87,7 +98,7 @@ function WorkshopCard({ w, onDetails, onRegister, compact = false }) {
         )}
       </div>
 
-      {!compact && (
+      {!compact && w.description && (
         <p style={{ marginTop: 10, color: '#94A3B8', fontSize: 13, lineHeight: 1.7, fontWeight: 500 }}>
           {w.description}
         </p>
@@ -99,8 +110,8 @@ function WorkshopCard({ w, onDetails, onRegister, compact = false }) {
           { icon: '📅', val: fmt(w.date) },
           { icon: '⏱', val: w.duration },
           { icon: '💺', val: `${w.seats} seats` },
-        ].map(({ icon, val }) => (
-          <span key={val} style={{
+        ].filter(x => x.val).map(({ icon, val }) => (
+          <span key={`${icon}-${val}`} style={{
             display: 'flex', alignItems: 'center', gap: 5,
             padding: '5px 10px', borderRadius: 8,
             background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.06)',
@@ -124,7 +135,7 @@ function WorkshopCard({ w, onDetails, onRegister, compact = false }) {
         >
           Details
         </button>
-        {isUpcoming && (
+        {w.isUpcoming && (
           <button onClick={onRegister} style={{
             flex: 1, padding: '10px 14px', borderRadius: 10,
             border: 'none',
@@ -144,7 +155,6 @@ function WorkshopCard({ w, onDetails, onRegister, compact = false }) {
   );
 }
 
-/* Infinite auto-scroll carousel for home page */
 export function WorkshopCarousel({ workshops, onDetails, onRegister }) {
   const trackRef = useRef(null);
   const [paused, setPaused] = useState(false);
@@ -176,7 +186,7 @@ export function WorkshopCarousel({ workshops, onDetails, onRegister }) {
     >
       <div ref={trackRef} style={{ display: 'flex', gap: 16, width: 'max-content' }}>
         {doubled.map((w, i) => (
-          <div key={`${w.id}-${i}`} style={{ width: 340, flexShrink: 0 }}>
+          <div key={`${w._id || w.id}-${i}`} style={{ width: 340, flexShrink: 0 }}>
             <WorkshopCard w={w} onDetails={() => onDetails?.(w)} onRegister={() => onRegister?.(w)} compact />
           </div>
         ))}
@@ -188,10 +198,17 @@ export function WorkshopCarousel({ workshops, onDetails, onRegister }) {
 export { WorkshopCard };
 
 export default function WorkshopCards({ workshops, onDetails, onRegister }) {
+  if (!workshops || workshops.length === 0) {
+    return (
+      <div style={{ textAlign: 'center', padding: '40px 0', color: '#94A3B8', fontSize: 14 }}>
+        No workshops available at the moment. Check back soon!
+      </div>
+    );
+  }
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0,1fr))', gap: 16 }}>
       {workshops.map((w) => (
-        <WorkshopCard key={w.id} w={w} onDetails={() => onDetails?.(w)} onRegister={() => onRegister?.(w)} />
+        <WorkshopCard key={w._id || w.id} w={w} onDetails={() => onDetails?.(w)} onRegister={() => onRegister?.(w)} />
       ))}
     </div>
   );

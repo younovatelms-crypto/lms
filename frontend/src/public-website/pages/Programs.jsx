@@ -115,7 +115,7 @@ export default function Programs() {
               <div style={{ fontSize: 13, fontWeight: 700, color: '#60A5FA', marginBottom: 4 }}>⚡ YIEP</div>
               <div style={{ color: '#94A3B8', fontSize: 13, lineHeight: 1.7 }}>Industry projects, portfolio building, weekly reviews, mentorship, and technical deliverables.</div>
             </div>
-            <div style={{ padding: 14, borderRadius: 14, background: 'rgba(124,58,237,0.08)', border: '1px solid rgba(124,58,237,0.15)', marginBottom: 20 }}>
+            <div style={{ padding: 14, borderRadius: 14, background: 'rgba(124,58,237,0.08)', border: '1px solid rgba(30,58,138,0.08)', marginBottom: 20 }}>
               <div style={{ fontSize: 13, fontWeight: 700, color: '#A78BFA', marginBottom: 4 }}>🚀 YBLP</div>
               <div style={{ color: '#94A3B8', fontSize: 13, lineHeight: 1.7 }}>Leadership execution, presentations, team projects, capstone deliverables, and management-oriented AI implementation.</div>
             </div>

@@ -16,11 +16,11 @@ export default function LogoCarousel() {
   return (
     <div style={{
       borderRadius: 22,
-      background: 'rgba(255,255,255,0.86)',
+      background: '#FFFFFF',
       border: `1px solid ${youvaTheme.colors.borderSoft}`,
       padding: 16,
       overflow: 'hidden',
-      boxShadow: '0 18px 50px rgba(31,61,99,0.05)',
+      boxShadow: '0 18px 50px rgba(30,58,138,0.06)',
     }}>
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
         {logos.map((l, idx) => (
@@ -31,7 +31,7 @@ export default function LogoCarousel() {
               minWidth: 160,
               borderRadius: 18,
               border: '1px solid rgba(219,227,237,0.9)',
-              background: idx % 2 === 0 ? 'rgba(31,61,99,0.04)' : 'rgba(124,58,237,0.04)',
+              background: idx % 2 === 0 ? 'rgba(30,58,138,0.05)' : 'rgba(124,58,237,0.04)',
               padding: 14,
               display: 'flex',
               alignItems: 'center',

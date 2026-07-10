@@ -42,8 +42,9 @@ import AdminSettings     from './pages/admin/Settings';
 import AdminReports      from './pages/admin/Reports';
 import AdminSupport      from './pages/admin/Support';
 
-import AdminWorkshopDashboard  from './pages/admin/workshops/WorkshopDashboard';
-import WorkshopManagement      from './pages/admin/workshops/WorkshopManagement';
+import AdminWorkshopDashboard      from './pages/admin/workshops/WorkshopDashboard';
+import WorkshopManagement          from './pages/admin/workshops/WorkshopManagement';
+import WorkshopRegistrationsAdmin  from './pages/admin/workshops/WorkshopRegistrations';
 import WorkshopLiveSessions    from './pages/admin/workshops/LiveSessions';
 import WorkshopAttendance         from './pages/admin/workshops/WorkshopAttendance';
 import AdminWorkshopFeedback      from './pages/admin/workshops/WorkshopFeedback';
@@ -113,14 +114,9 @@ function ProtectedRoute({ allowedRoles }) {
 }
 
 // ── Role redirect after login ─────────────────────────────────────────────
-// Only used on the root "/" when the user IS authenticated.
+// Always show landing page at "/". Logged-in users can go to dashboard via Navbar.
 function RoleRedirect() {
-  const isAuthenticated = useAppSelector(selectIsAuthenticated);
-  const role            = useAppSelector(selectUserRole);
-
-  if (!isAuthenticated) return <Home />;
-  const map = { admin: '/admin/dashboard', trainer: '/trainer/dashboard', trainee: '/trainee/dashboard', hr: '/hr/dashboard' };
-  return <Navigate to={map[role] || '/login'} replace />;
+  return <Home />;
 }
 
 // ── App ───────────────────────────────────────────────────────────────────
@@ -165,8 +161,9 @@ function App() {
             <Route path="workshops/dashboard"       element={<AdminWorkshopDashboard />} />
             <Route path="workshops/management"      element={<WorkshopManagement />} />
             <Route path="workshops/management/create" element={<WorkshopManagement />} />
-            <Route path="workshops/management/:id" element={<WorkshopManagement />} />
-            <Route path="workshops/live-sessions"   element={<WorkshopLiveSessions />} />
+            <Route path="workshops/management/:id"    element={<WorkshopManagement />} />
+            <Route path="workshops/registrations"      element={<WorkshopRegistrationsAdmin />} />
+            <Route path="workshops/live-sessions"      element={<WorkshopLiveSessions />} />
             <Route path="workshops/attendance"      element={<WorkshopAttendance />} />
             <Route path="workshops/feedback"        element={<AdminWorkshopFeedback />} />
             <Route path="workshops/certificates"    element={<AdminWorkshopCertificates />} />

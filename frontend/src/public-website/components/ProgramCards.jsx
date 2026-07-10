@@ -94,7 +94,7 @@ function ProgramCard({ program }) {
             {program.pills.map((p) => (
               <span key={p.label} style={{
                 padding: '5px 12px', borderRadius: 999, fontSize: 12, fontWeight: 700,
-                background: p.kind === 'accent' ? 'rgba(124,58,237,0.12)'
+                background: p.kind === 'accent' ? 'rgba(37,99,235,0.08)'
                   : p.kind === 'teal' ? 'rgba(6,182,212,0.12)'
                   : 'rgba(37,99,235,0.12)',
                 border: `1px solid ${p.kind === 'accent' ? 'rgba(124,58,237,0.3)'

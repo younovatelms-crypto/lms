@@ -30,9 +30,9 @@ export default function SuccessStories() {
           key={s.name}
           style={{
             borderRadius: 18,
-            background: 'rgba(255,255,255,0.86)',
+            background: '#FFFFFF',
             border: `1px solid ${youvaTheme.colors.borderSoft}`,
-            boxShadow: '0 18px 50px rgba(31,61,99,0.06)',
+            boxShadow: '0 18px 50px rgba(30,58,138,0.06)',
             padding: 16,
             minHeight: 250,
           }}
@@ -41,7 +41,7 @@ export default function SuccessStories() {
             height: 150,
             borderRadius: 16,
             background:
-              'linear-gradient(135deg, rgba(31,61,99,0.10), rgba(63,125,160,0.14)), radial-gradient(circle at 20% 30%, rgba(124,58,237,0.18), transparent 45%)',
+              'linear-gradient(135deg, rgba(30,58,138,0.08), rgba(63,125,160,0.14)), radial-gradient(circle at 20% 30%, rgba(124,58,237,0.18), transparent 45%)',
             border: '1px solid rgba(219,227,237,0.9)',
             display: 'flex',
             alignItems: 'center',
@@ -90,8 +90,8 @@ export default function SuccessStories() {
                 style={{
                   padding: '7px 10px',
                   borderRadius: 999,
-                  background: 'rgba(31,61,99,0.06)',
-                  border: '1px solid rgba(31,61,99,0.10)',
+                  background: 'rgba(30,58,138,0.06)',
+                  border: '1px solid rgba(30,58,138,0.08)',
                   color: youvaTheme.colors.text,
                   fontWeight: 950,
                   fontSize: 12,

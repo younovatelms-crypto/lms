@@ -2,8 +2,8 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 
 const OPTIONS = [
-  { icon: 'ti-writing', label: 'Join an AI Workshop', desc: 'Register for upcoming workshops', to: '/workshops', color: '#3f7da0' },
-  { icon: 'ti-book', label: 'Explore AI Programs', desc: 'YIEP & YBLP industry programs', to: '/programs', color: '#1f3d63' },
+  { icon: 'ti-writing', label: 'Join an AI Workshop', desc: 'Register for upcoming workshops', to: '/workshops', color: '#2563EB' },
+  { icon: 'ti-book', label: 'Explore AI Programs', desc: 'YIEP & YBLP industry programs', to: '/programs', color: '#0F172A' },
   { icon: 'ti-school', label: 'Student Login', desc: 'Access your learning dashboard', to: '/login', color: '#16a05f' },
   { icon: 'ti-chalkboard', label: 'Trainer Login', desc: 'Manage sessions & batches', to: '/login', color: '#e67e22' },
   { icon: 'ti-users', label: 'HR Login', desc: 'Placement & pipeline management', to: '/login', color: '#8e44ad' },
@@ -72,13 +72,13 @@ const CSS = `
     background: #f5f8fc; border: none; border-radius: 8px;
     width: 32px; height: 32px; cursor: pointer;
     display: flex; align-items: center; justify-content: center;
-    font-size: 16px; color: #536987;
+    font-size: 16px; color: #475569;
     transition: background 0.2s;
   }
   .gs-close:hover { background: #dbe3ed; }
   .gs-header { margin-bottom: 24px; }
-  .gs-header h2 { font-size: 22px; font-weight: 800; color: #1f3d63; margin-bottom: 6px; }
-  .gs-header p { font-size: 14px; color: #536987; }
+  .gs-header h2 { font-size: 22px; font-weight: 800; color: #0F172A; margin-bottom: 6px; }
+  .gs-header p { font-size: 14px; color: #475569; }
   .gs-grid { display: flex; flex-direction: column; gap: 10px; }
   .gs-card {
     display: flex; align-items: center; gap: 14px;
@@ -88,7 +88,7 @@ const CSS = `
     transition: border-color 0.2s, box-shadow 0.2s, transform 0.15s;
   }
   .gs-card:hover {
-    border-color: #3f7da0; box-shadow: 0 4px 16px rgba(63,125,160,0.12);
+    border-color: #2563EB; box-shadow: 0 4px 16px rgba(37,99,235,0.08);
     transform: translateY(-1px);
   }
   .gs-icon {
@@ -97,7 +97,7 @@ const CSS = `
     font-size: 20px;
   }
   .gs-card-title { font-size: 14px; font-weight: 700; color: #172033; }
-  .gs-card-desc { font-size: 12px; color: #536987; margin-top: 2px; }
+  .gs-card-desc { font-size: 12px; color: #475569; margin-top: 2px; }
   .gs-arrow { margin-left: auto; font-size: 16px; color: #a9bad0; flex-shrink: 0; }
   @media (max-width: 520px) {
     .gs-modal { padding: 28px 20px; }

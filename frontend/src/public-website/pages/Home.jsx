@@ -1,5 +1,7 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useDispatch, useSelector } from 'react-redux';
+import { fetchPublicWorkshops, selectPublicWorkshops, selectPublicStatus } from '../../features/workshops/workshopSlice';
 
 import SectionShell from '../components/SectionShell';
 import { youvaTheme } from '../components/youvaTokens';
@@ -61,7 +63,7 @@ function Breadcrumbs() {
           >
             {items[0].label}
           </button>
-          <span style={{ color: 'rgba(31,61,99,0.35)' }}>›</span>
+          <span style={{ color: '#CBD5E1' }}>›</span>
           <button
             onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
             style={{ background: 'transparent', border: 'none', color: 'inherit', cursor: 'pointer', padding: 0, fontWeight: 900 }}
@@ -116,34 +118,13 @@ export default function Home() {
     },
   ];
 
-  const workshopPreview = [
-    {
-      id: '1',
-      name: 'Practical GenAI for Workflows',
-      trainer: 'YouVA OS Workshop Team',
-      duration: '90 Minutes',
-      date: '2026-07-20',
-      time: '10:00 AM',
-      seats: 45,
-      isPaid: false,
-      certificate: true,
-      description:
-        'Live demo on building AI workflows that reduce repetitive work and improve turnaround time.',
-    },
-    {
-      id: '2',
-      name: 'AI Automation with Agents (No-Code + Code)',
-      trainer: 'Industry Practitioner',
-      duration: '90 Minutes',
-      date: '2026-07-27',
-      time: '02:00 PM',
-      seats: 30,
-      isPaid: true,
-      certificate: true,
-      description:
-        'Build an agent-driven automation flow and learn how to evaluate results confidently.',
-    },
-  ];
+  const dispatch = useDispatch();
+  const workshopPreview = useSelector(selectPublicWorkshops);
+  const workshopStatus  = useSelector(selectPublicStatus);
+
+  useEffect(() => {
+    dispatch(fetchPublicWorkshops({ limit: 4 }));
+  }, [dispatch]);
 
   const whyCards = [
     { title: 'AI Powered LMS', description: 'Learn with structured paths + intelligent progress signals.', icon: '⚡', kind: 'accent' },
@@ -212,7 +193,7 @@ export default function Home() {
                   borderRadius: 999,
                   background: 'rgba(255,255,255,0.75)',
                   border: `1px solid ${youvaTheme.colors.borderSoft}`,
-                  boxShadow: '0 18px 50px rgba(31,61,99,0.05)',
+                  boxShadow: '0 18px 50px rgba(30,58,138,0.06)',
                 }}
               >
                 <span
@@ -220,7 +201,7 @@ export default function Home() {
                     width: 10,
                     height: 10,
                     borderRadius: 999,
-                    background: 'linear-gradient(135deg,#1f3d63,#3f7da0)',
+                    background: 'linear-gradient(135deg,#1E3A8A,#2563EB)',
                   }}
                 />
                 <span style={{ fontWeight: 1000, color: youvaTheme.colors.text, fontSize: 12 }}>
@@ -270,20 +251,20 @@ export default function Home() {
                       minWidth: 210,
                       padding: 16,
                       borderRadius: 18,
-                      background: 'rgba(255,255,255,0.82)',
+                      background: '#FFFFFF',
                       border: `1px solid ${youvaTheme.colors.borderSoft}`,
-                      boxShadow: '0 18px 50px rgba(31,61,99,0.04)',
+                      boxShadow: '0 18px 50px rgba(30,58,138,0.05)',
                       position: 'relative',
                       overflow: 'hidden',
                       transition: 'transform 180ms ease, box-shadow 180ms ease',
                     }}
                     onMouseEnter={(e) => {
                       e.currentTarget.style.transform = 'translateY(-4px)';
-                      e.currentTarget.style.boxShadow = '0 24px 70px rgba(31,61,99,0.10)';
+                      e.currentTarget.style.boxShadow = '0 24px 70px rgba(30,58,138,0.08)';
                     }}
                     onMouseLeave={(e) => {
                       e.currentTarget.style.transform = 'translateY(0px)';
-                      e.currentTarget.style.boxShadow = '0 18px 50px rgba(31,61,99,0.04)';
+                      e.currentTarget.style.boxShadow = '0 18px 50px rgba(30,58,138,0.05)';
                     }}
                   >
                     <div
@@ -291,7 +272,7 @@ export default function Home() {
                         position: 'absolute',
                         inset: -60,
                         background:
-                          'radial-gradient(circle at 30% 20%, rgba(63,125,160,0.18), transparent 45%), radial-gradient(circle at 80% 60%, rgba(124,58,237,0.12), transparent 50%)',
+                          'radial-gradient(circle at 30% 20%, rgba(37,99,235,0.10), transparent 45%), radial-gradient(circle at 80% 60%, rgba(37,99,235,0.08), transparent 50%)',
                         pointerEvents: 'none',
                       }}
                     />
@@ -338,7 +319,7 @@ export default function Home() {
               { t: 'Progress Tracking', d: 'Dashboard-based visibility into your learning journey.' },
               { t: 'Placement Support', d: 'Career roadmap and interview preparation aligned to your track.' },
             ].map((x) => (
-              <div key={x.t} style={{ borderRadius: 18, background: 'rgba(255,255,255,0.86)', border: `1px solid ${youvaTheme.colors.borderSoft}`, padding: 16, minHeight: 126 }}>
+              <div key={x.t} style={{ borderRadius: 18, background: '#FFFFFF', border: `1px solid ${youvaTheme.colors.borderSoft}`, padding: 16, minHeight: 126 }}>
                 <div style={{ fontWeight: 1000, color: youvaTheme.colors.text, lineHeight: 1.25 }}>{x.t}</div>
                 <div style={{ marginTop: 8, color: youvaTheme.colors.muted, fontWeight: 850, lineHeight: 1.7, fontSize: 13 }}>{x.d}</div>
               </div>
@@ -349,7 +330,7 @@ export default function Home() {
 
       {/* SECTION 3 — Our Learning Ecosystem */}
       <SectionShell paddingY={40} paddingBottom={24}>
-        <div style={{ borderRadius: 26, background: 'linear-gradient(135deg, rgba(31,61,99,0.08), rgba(63,125,160,0.05))', border: `1px solid ${youvaTheme.colors.border}`, padding: 18 }}>
+        <div style={{ borderRadius: 26, background: 'linear-gradient(135deg, rgba(30,58,138,0.06), rgba(37,99,235,0.04))', border: `1px solid ${youvaTheme.colors.border}`, padding: 18 }}>
           <div style={{ fontSize: 12, fontWeight: 1000, letterSpacing: '0.08em', color: youvaTheme.colors.accent, textTransform: 'uppercase' }}>
             Our Learning Ecosystem
           </div>
@@ -379,19 +360,19 @@ export default function Home() {
                 cta: 'Learn More',
               },
             ].map((c) => (
-              <div key={c.title} style={{ borderRadius: 22, background: 'rgba(255,255,255,0.86)', border: `1px solid ${youvaTheme.colors.borderSoft}`, padding: 16, overflow: 'hidden', boxShadow: '0 18px 50px rgba(31,61,99,0.05)' }}>
+              <div key={c.title} style={{ borderRadius: 22, background: '#FFFFFF', border: `1px solid ${youvaTheme.colors.borderSoft}`, padding: 16, overflow: 'hidden', boxShadow: '0 18px 50px rgba(30,58,138,0.06)' }}>
                 <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 14 }}>
                   <div>
                     <div style={{ fontWeight: 1000, fontSize: 22, color: youvaTheme.colors.text }}>{c.title}</div>
                     <div style={{ marginTop: 10, color: youvaTheme.colors.muted, fontWeight: 850, lineHeight: 1.8, minHeight: 68 }}>{c.description}</div>
                   </div>
-                  <div style={{ width: 60, height: 60, borderRadius: 22, background: 'linear-gradient(135deg, rgba(124,58,237,0.15), rgba(63,125,160,0.12))', border: `1px solid ${youvaTheme.colors.borderSoft}` }} />
+                  <div style={{ width: 60, height: 60, borderRadius: 22, background: 'linear-gradient(135deg, rgba(30,58,138,0.08), rgba(37,99,235,0.08))', border: `1px solid ${youvaTheme.colors.borderSoft}` }} />
                 </div>
 
                 <div style={{ marginTop: 14, display: 'grid', gap: 10 }}>
                   {c.features.map((f) => (
                     <div key={f} style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
-                      <span style={{ width: 18, height: 18, borderRadius: 8, background: 'rgba(31,61,99,0.06)', border: '1px solid rgba(31,61,99,0.10)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 1000, color: youvaTheme.colors.text, fontSize: 12 }}>✓</span>
+                      <span style={{ width: 18, height: 18, borderRadius: 8, background: 'rgba(30,58,138,0.06)', border: '1px solid rgba(30,58,138,0.08)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 1000, color: youvaTheme.colors.text, fontSize: 12 }}>✓</span>
                       <span style={{ color: youvaTheme.colors.muted, fontWeight: 850, lineHeight: 1.7, fontSize: 13 }}>{f}</span>
                     </div>
                   ))}
@@ -404,7 +385,7 @@ export default function Home() {
                       padding: '12px 16px',
                       borderRadius: 12,
                       border: 'none',
-                      background: 'linear-gradient(135deg, #1f3d63, #3f7da0)',
+                      background: 'linear-gradient(135deg,#1E3A8A,#2563EB)',
                       color: '#fff',
                       fontWeight: 950,
                       cursor: 'pointer',
@@ -418,8 +399,8 @@ export default function Home() {
                     style={{
                       padding: '12px 16px',
                       borderRadius: 12,
-                      border: `1.5px solid rgba(31,61,99,0.35)`,
-                      background: 'rgba(255,255,255,0.65)',
+                      border: `1.5px solid #CBD5E1`,
+                      background: '#F8FAFC',
                       color: youvaTheme.colors.text,
                       fontWeight: 950,
                       cursor: 'pointer',
@@ -481,18 +462,22 @@ export default function Home() {
           </div>
           <button
             onClick={() => navigate('/workshops')}
-            style={{ padding: '10px 14px', borderRadius: 12, border: '1.5px solid rgba(31,61,99,0.35)', background: 'rgba(255,255,255,0.65)', color: youvaTheme.colors.text, fontWeight: 950, cursor: 'pointer' }}
+            style={{ padding: '10px 14px', borderRadius: 12, border: '1.5px solid #CBD5E1', background: '#F8FAFC', color: youvaTheme.colors.text, fontWeight: 950, cursor: 'pointer' }}
           >
             View All Workshops
           </button>
         </div>
 
         <div style={{ marginTop: 18 }}>
-          <WorkshopCards
-            workshops={workshopPreview}
-            onDetails={(w) => (window.location.href = `/workshops/${w.id}`)}
-            onRegister={(w) => (window.location.href = `/workshop/register?workshopId=${w.id}`)}
-          />
+          {workshopStatus === 'loading' ? (
+            <div style={{ textAlign: 'center', padding: '40px 0', color: '#94A3B8' }}>Loading workshops...</div>
+          ) : (
+            <WorkshopCards
+              workshops={workshopPreview}
+              onDetails={(w) => (window.location.href = `/workshops/${w._id || w.id}`)}
+              onRegister={(w) => (window.location.href = `/workshop/register?workshopId=${w._id || w.id}`)}
+            />
+          )}
         </div>
       </SectionShell>
 

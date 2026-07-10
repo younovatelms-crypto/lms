@@ -14,6 +14,7 @@ import trainerWorkshopReducer from '../features/Trainer/trainerWorkshopSlice';
 import assignmentsReducer   from '../features/assignment/assignmentsSlice';
 import batchReducer         from '../features/session/batchSlice';
 import courseReducer        from '../features/admin/courseSlice';
+import workshopReducer      from '../features/workshops/workshopSlice';
 
 // Three DIFFERENT session slices, three DIFFERENT files, three DIFFERENT keys:
 import sessionsReducer        from '../features/session/sessionsSlice';   // trainer-side (existing)
@@ -39,6 +40,7 @@ const rootReducer = combineReducers({
   assignments:     assignmentsReducer,
   batches:         batchReducer,
   courses:         courseReducer,
+  workshops:       workshopReducer,
 });
 
 export const store = configureStore({
