@@ -66,7 +66,7 @@ export default function Programs() {
   const navigate = useNavigate();
 
   return (
-    <div style={{ background: '#0F172A', paddingBottom: 90 }}>
+    <div style={{ background: '#F8FAFC', paddingBottom: 90 }}>
       <section style={{ paddingTop: 80 }}>
         <div style={{ maxWidth: 1200, margin: '0 auto', padding: '0 24px' }}>
           <PageHeading
@@ -85,45 +85,45 @@ export default function Programs() {
       <SectionShell paddingY={10} paddingBottom={22}>
         <div style={{ display: 'grid', gridTemplateColumns: '1.1fr 0.9fr', gap: 16, alignItems: 'start' }}>
           {/* Curriculum snapshot */}
-          <div style={{ borderRadius: 24, background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', padding: 24, backdropFilter: 'blur(12px)', boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.06)' }}>
-            <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.1em', color: '#60A5FA', textTransform: 'uppercase', marginBottom: 10 }}>
+          <div style={{ borderRadius: 24, background: '#FFFFFF', border: '1px solid #E2E8F0', padding: 24, boxShadow: '0 1px 3px rgba(15,23,42,0.06), 0 8px 24px rgba(30,58,138,0.08)' }}>
+            <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.1em', color: '#1E3A8A', textTransform: 'uppercase', marginBottom: 10 }}>
               Program Curriculum Snapshot
             </div>
-            <div style={{ fontSize: 26, fontWeight: 800, color: '#F1F5F9', letterSpacing: '-0.02em', marginBottom: 10 }}>
+            <div style={{ fontSize: 26, fontWeight: 800, color: '#0F172A', letterSpacing: '-0.02em', marginBottom: 10 }}>
               From workshops to projects to certification
             </div>
-            <p style={{ color: '#94A3B8', lineHeight: 1.8, fontSize: 14, marginBottom: 20 }}>
+            <p style={{ color: '#475569', lineHeight: 1.8, fontSize: 14, marginBottom: 20 }}>
               Programs are designed to compound your learning. You start with workshop-built skills, then convert them into assignments, assessments, portfolio projects, and finally certificates with placement readiness support.
             </p>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0,1fr))', gap: 10 }}>
               {curriculumItems.map((x) => (
-                <div key={x.t} style={{ borderRadius: 14, background: 'rgba(37,99,235,0.06)', border: '1px solid rgba(37,99,235,0.12)', padding: 14 }}>
-                  <div style={{ fontWeight: 700, color: '#F1F5F9', fontSize: 13, lineHeight: 1.3 }}>{x.t}</div>
-                  <div style={{ marginTop: 6, color: '#94A3B8', lineHeight: 1.6, fontSize: 12 }}>{x.d}</div>
+                <div key={x.t} style={{ borderRadius: 14, background: 'rgba(30,58,138,0.05)', border: '1px solid rgba(30,58,138,0.10)', padding: 14 }}>
+                  <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13, lineHeight: 1.3 }}>{x.t}</div>
+                  <div style={{ marginTop: 6, color: '#475569', lineHeight: 1.6, fontSize: 12 }}>{x.d}</div>
                 </div>
               ))}
             </div>
           </div>
 
           {/* Quick compare */}
-          <div style={{ borderRadius: 24, background: 'linear-gradient(135deg, rgba(37,99,235,0.08), rgba(124,58,237,0.06))', border: '1px solid rgba(37,99,235,0.15)', padding: 24, backdropFilter: 'blur(12px)' }}>
-            <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.1em', color: '#A78BFA', textTransform: 'uppercase', marginBottom: 10 }}>
+          <div style={{ borderRadius: 24, background: '#FFFFFF', border: '1px solid #E2E8F0', padding: 24, boxShadow: '0 1px 3px rgba(15,23,42,0.06), 0 8px 24px rgba(30,58,138,0.08)' }}>
+            <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.1em', color: '#2563EB', textTransform: 'uppercase', marginBottom: 10 }}>
               Quick Compare
             </div>
-            <div style={{ fontSize: 22, fontWeight: 800, color: '#F1F5F9', marginBottom: 14 }}>YIEP vs YBLP</div>
-            <div style={{ padding: 14, borderRadius: 14, background: 'rgba(37,99,235,0.08)', border: '1px solid rgba(37,99,235,0.15)', marginBottom: 10 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#60A5FA', marginBottom: 4 }}>⚡ YIEP</div>
-              <div style={{ color: '#94A3B8', fontSize: 13, lineHeight: 1.7 }}>Industry projects, portfolio building, weekly reviews, mentorship, and technical deliverables.</div>
+            <div style={{ fontSize: 22, fontWeight: 800, color: '#0F172A', marginBottom: 14 }}>YIEP vs YBLP</div>
+            <div style={{ padding: 14, borderRadius: 14, background: 'rgba(30,58,138,0.05)', border: '1px solid rgba(30,58,138,0.12)', marginBottom: 10 }}>
+              <div style={{ fontSize: 13, fontWeight: 700, color: '#1E3A8A', marginBottom: 4 }}>⚡ YIEP</div>
+              <div style={{ color: '#475569', fontSize: 13, lineHeight: 1.7 }}>Industry projects, portfolio building, weekly reviews, mentorship, and technical deliverables.</div>
             </div>
-            <div style={{ padding: 14, borderRadius: 14, background: 'rgba(124,58,237,0.08)', border: '1px solid rgba(30,58,138,0.08)', marginBottom: 20 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#A78BFA', marginBottom: 4 }}>🚀 YBLP</div>
-              <div style={{ color: '#94A3B8', fontSize: 13, lineHeight: 1.7 }}>Leadership execution, presentations, team projects, capstone deliverables, and management-oriented AI implementation.</div>
+            <div style={{ padding: 14, borderRadius: 14, background: 'rgba(30,58,138,0.05)', border: '1px solid rgba(30,58,138,0.08)', marginBottom: 20 }}>
+              <div style={{ fontSize: 13, fontWeight: 700, color: '#2563EB', marginBottom: 4 }}>🚀 YBLP</div>
+              <div style={{ color: '#475569', fontSize: 13, lineHeight: 1.7 }}>Leadership execution, presentations, team projects, capstone deliverables, and management-oriented AI implementation.</div>
             </div>
             <div style={{ display: 'grid', gap: 10 }}>
-              <button onClick={() => navigate('/signup')} style={{ width: '100%', padding: '13px 16px', borderRadius: 12, border: 'none', background: 'linear-gradient(135deg, #1E3A8A, #2563EB)', color: '#fff', fontWeight: 700, cursor: 'pointer', boxShadow: '0 4px 20px rgba(37,99,235,0.4)' }}>
+              <button onClick={() => navigate('/signup')} style={{ width: '100%', padding: '13px 16px', borderRadius: 12, border: 'none', background: 'linear-gradient(135deg, #1E3A8A, #2563EB)', color: '#fff', fontWeight: 700, cursor: 'pointer', boxShadow: '0 4px 20px rgba(37,99,235,0.25)' }}>
                 Register for a Program
               </button>
-              <button onClick={() => navigate('/workshops')} style={{ width: '100%', padding: '13px 16px', borderRadius: 12, border: '1px solid rgba(255,255,255,0.12)', background: 'rgba(255,255,255,0.04)', color: '#CBD5E1', fontWeight: 700, cursor: 'pointer' }}>
+              <button onClick={() => navigate('/workshops')} style={{ width: '100%', padding: '13px 16px', borderRadius: 12, border: '1px solid #E2E8F0', background: '#F8FAFC', color: '#0F172A', fontWeight: 700, cursor: 'pointer' }}>
                 Explore Workshops First
               </button>
             </div>
@@ -133,23 +133,23 @@ export default function Programs() {
 
       {/* FAQ */}
       <SectionShell paddingY={10} paddingBottom={22}>
-        <div style={{ borderRadius: 24, background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.07)', padding: 24, backdropFilter: 'blur(12px)' }}>
-          <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.1em', color: '#60A5FA', textTransform: 'uppercase', marginBottom: 8 }}>Program FAQ</div>
-          <div style={{ fontSize: 26, fontWeight: 800, color: '#F1F5F9', marginBottom: 20 }}>Everything you need to know</div>
+        <div style={{ borderRadius: 24, background: '#FFFFFF', border: '1px solid #E2E8F0', padding: 24, boxShadow: '0 1px 3px rgba(15,23,42,0.06), 0 8px 24px rgba(30,58,138,0.08)' }}>
+          <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.1em', color: '#1E3A8A', textTransform: 'uppercase', marginBottom: 8 }}>Program FAQ</div>
+          <div style={{ fontSize: 26, fontWeight: 800, color: '#0F172A', marginBottom: 20 }}>Everything you need to know</div>
           <FAQ items={faqItems} />
         </div>
       </SectionShell>
 
       {/* CTA */}
       <SectionShell paddingY={18} paddingBottom={90}>
-        <div style={{ borderRadius: 24, background: 'linear-gradient(135deg, #1E3A8A, #1E293B)', padding: 32, boxShadow: '0 40px 140px rgba(37,99,235,0.2)', border: '1px solid rgba(37,99,235,0.3)', position: 'relative', overflow: 'hidden' }}>
-          <div style={{ position: 'absolute', top: -60, right: -60, width: 300, height: 300, borderRadius: '50%', background: 'radial-gradient(circle, rgba(37,99,235,0.2), transparent 70%)', pointerEvents: 'none' }} />
+        <div style={{ borderRadius: 24, background: 'linear-gradient(135deg, #1E3A8A, #2563EB)', padding: 32, boxShadow: '0 8px 40px rgba(30,58,138,0.25)', border: '1px solid rgba(30,58,138,0.3)', position: 'relative', overflow: 'hidden' }}>
+          <div style={{ position: 'absolute', top: -60, right: -60, width: 300, height: 300, borderRadius: '50%', background: 'radial-gradient(circle, rgba(255,255,255,0.08), transparent 70%)', pointerEvents: 'none' }} />
           <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', color: '#93C5FD', marginBottom: 10 }}>Ready to choose your track?</div>
-          <div style={{ fontSize: 32, fontWeight: 800, color: '#F1F5F9', lineHeight: 1.15, marginBottom: 10 }}>Register and start building portfolio-grade AI projects.</div>
-          <p style={{ color: 'rgba(255,255,255,0.7)', lineHeight: 1.8, marginBottom: 20 }}>Sign up for YouVA OS and pick YIEP or YBLP. You'll get workshops, assignments, mentorship, assessments, certificates, and placement support.</p>
+          <div style={{ fontSize: 32, fontWeight: 800, color: '#FFFFFF', lineHeight: 1.15, marginBottom: 10 }}>Register and start building portfolio-grade AI projects.</div>
+          <p style={{ color: 'rgba(255,255,255,0.80)', lineHeight: 1.8, marginBottom: 20 }}>Sign up for YouVA OS and pick YIEP or YBLP. You'll get workshops, assignments, mentorship, assessments, certificates, and placement support.</p>
           <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
             <button onClick={() => navigate('/signup')} style={{ padding: '13px 24px', borderRadius: 12, border: 'none', background: '#fff', color: '#1E3A8A', fontWeight: 700, cursor: 'pointer', fontSize: 15 }}>Sign Up</button>
-            <button onClick={() => navigate('/workshops')} style={{ padding: '13px 24px', borderRadius: 12, border: '1px solid rgba(255,255,255,0.25)', background: 'transparent', color: '#fff', fontWeight: 700, cursor: 'pointer', fontSize: 15 }}>Explore Workshops</button>
+            <button onClick={() => navigate('/workshops')} style={{ padding: '13px 24px', borderRadius: 12, border: '1px solid rgba(255,255,255,0.35)', background: 'transparent', color: '#fff', fontWeight: 700, cursor: 'pointer', fontSize: 15 }}>Explore Workshops</button>
           </div>
         </div>
       </SectionShell>
