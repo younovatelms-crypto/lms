@@ -112,7 +112,7 @@ export default function WorkshopRegister() {
   }
 
   return (
-    <div style={{ background: '#0F172A', minHeight: '100vh' }}>
+    <div style={{ background: '#F8FAFC', minHeight: '100vh' }}>
       <div style={{ maxWidth: 860, margin: '0 auto', padding: '64px 24px 80px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap', alignItems: 'center', marginBottom: 28 }}>
           <div>

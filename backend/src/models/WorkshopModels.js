@@ -65,6 +65,7 @@ const workshopCertificateSchema = new mongoose.Schema({
 workshopCertificateSchema.index({ workshopId: 1, studentId: 1 }, { unique: true });
 
 // ── WorkshopPublicRegistration (public landing page registrations — no login required) ──
+// Explicitly bound to the canonical 'workshopRegistrations' collection.
 const workshopPublicRegistrationSchema = new mongoose.Schema({
   workshopId:          { type: mongoose.Schema.Types.ObjectId, ref: 'Workshop', required: true },
   workshopName:        { type: String, default: '' },
@@ -87,11 +88,14 @@ workshopPublicRegistrationSchema.index({ workshopId: 1, email: 1 }, { unique: tr
 workshopPublicRegistrationSchema.index({ workshopId: 1 });
 workshopPublicRegistrationSchema.index({ email: 1 });
 
+// Delete any stale cached model so the schema (with the explicit collection name) is always used.
+delete mongoose.models.WorkshopPublicRegistration;
+
 module.exports = {
   WorkshopRegistration:       mongoose.models.WorkshopRegistration       || mongoose.model('WorkshopRegistration',       workshopRegistrationSchema),
   WorkshopAttendance:         mongoose.models.WorkshopAttendance         || mongoose.model('WorkshopAttendance',         workshopAttendanceSchema),
   WorkshopResource:           mongoose.models.WorkshopResource           || mongoose.model('WorkshopResource',           workshopResourceSchema),
   WorkshopFeedback:           mongoose.models.WorkshopFeedback           || mongoose.model('WorkshopFeedback',           workshopFeedbackSchema),
   WorkshopCertificate:        mongoose.models.WorkshopCertificate        || mongoose.model('WorkshopCertificate',        workshopCertificateSchema),
-  WorkshopPublicRegistration: mongoose.models.WorkshopPublicRegistration || mongoose.model('WorkshopPublicRegistration', workshopPublicRegistrationSchema),
+  WorkshopPublicRegistration: mongoose.model('WorkshopPublicRegistration', workshopPublicRegistrationSchema),
 };

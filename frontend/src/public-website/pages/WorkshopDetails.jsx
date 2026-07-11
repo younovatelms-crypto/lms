@@ -56,7 +56,7 @@ export default function WorkshopDetails() {
   const isUpcoming = ['Published', 'upcoming'].includes(workshop.status);
 
   return (
-    <div style={{ background: '#0F172A', minHeight: '100vh' }}>
+    <div style={{ background: '#F8FAFC', minHeight: '100vh' }}>
       <div style={{ maxWidth: 1200, margin: '0 auto', padding: '64px 24px 80px' }}>
         <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 0.8fr', gap: 18, alignItems: 'start' }}>
           <div>

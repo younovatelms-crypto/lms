@@ -150,6 +150,56 @@ export const deleteWorkshopRegistration = createAsyncThunk(
   }
 );
 
+// ── Batch thunks ────────────────────────────────────────────────────────────────────────────────
+
+export const createWorkshopBatch = createAsyncThunk(
+  'workshops/createBatch',
+  async (batchData, { getState, rejectWithValue }) => {
+    try {
+      const { data } = await axios.post(`${API}/api/workshops/batches`, batchData, authHeader(getState));
+      return data.data || data;
+    } catch (err) {
+      return rejectWithValue(err.response?.data?.message || 'Failed to create batch');
+    }
+  }
+);
+
+export const fetchWorkshopBatches = createAsyncThunk(
+  'workshops/fetchBatches',
+  async (params = {}, { getState, rejectWithValue }) => {
+    try {
+      const { data } = await axios.get(`${API}/api/workshops/batches`, { ...authHeader(getState), params });
+      return data.data || data;
+    } catch (err) {
+      return rejectWithValue(err.response?.data?.message || 'Failed to fetch batches');
+    }
+  }
+);
+
+export const fetchWorkshopBatchById = createAsyncThunk(
+  'workshops/fetchBatchById',
+  async (batchId, { getState, rejectWithValue }) => {
+    try {
+      const { data } = await axios.get(`${API}/api/workshops/batches/${batchId}`, authHeader(getState));
+      return data.data || data;
+    } catch (err) {
+      return rejectWithValue(err.response?.data?.message || 'Failed to fetch batch');
+    }
+  }
+);
+
+export const updateWorkshopBatch = createAsyncThunk(
+  'workshops/updateBatch',
+  async ({ id, ...updates }, { getState, rejectWithValue }) => {
+    try {
+      const { data } = await axios.put(`${API}/api/workshops/batches/${id}`, updates, authHeader(getState));
+      return data.data || data;
+    } catch (err) {
+      return rejectWithValue(err.response?.data?.message || 'Failed to update batch');
+    }
+  }
+);
+
 // ── Slice ─────────────────────────────────────────────────────────────────────
 
 const workshopSlice = createSlice({
@@ -180,11 +230,21 @@ const workshopSlice = createSlice({
     // Submit
     submitStatus:          'idle',
     submitError:           null,
+    // Batches
+    batches:               [],
+    batchesMeta:           null,
+    batchesStatus:         'idle',
+    batchesError:          null,
+    selectedBatch:         null,
+    selectedBatchStatus:   'idle',
+    batchSubmitStatus:     'idle',
+    batchSubmitError:      null,
   },
   reducers: {
     clearWorkshopError(state) {
       state.publicError = null; state.adminError = null;
       state.currentError = null; state.submitError = null;
+      state.batchSubmitError = null; state.batchesError = null;
     },
   },
   extraReducers: (builder) => {
@@ -229,7 +289,25 @@ const workshopSlice = createSlice({
         if (idx !== -1) s.registrations[idx] = a.payload;
       })
       // deleteWorkshopRegistration
-      .addCase(deleteWorkshopRegistration.fulfilled, (s, a) => { s.registrations = s.registrations.filter(r => r._id !== a.payload); });
+      .addCase(deleteWorkshopRegistration.fulfilled, (s, a) => { s.registrations = s.registrations.filter(r => r._id !== a.payload); })
+      // createWorkshopBatch
+      .addCase(createWorkshopBatch.pending,   (s) => { s.batchSubmitStatus = 'loading'; s.batchSubmitError = null; })
+      .addCase(createWorkshopBatch.fulfilled, (s, a) => { s.batchSubmitStatus = 'succeeded'; s.batches.unshift(a.payload); })
+      .addCase(createWorkshopBatch.rejected,  (s, a) => { s.batchSubmitStatus = 'failed'; s.batchSubmitError = a.payload; })
+      // fetchWorkshopBatches
+      .addCase(fetchWorkshopBatches.pending,   (s) => { s.batchesStatus = 'loading'; s.batchesError = null; })
+      .addCase(fetchWorkshopBatches.fulfilled, (s, a) => { s.batchesStatus = 'succeeded'; s.batches = a.payload.batches || []; s.batchesMeta = a.payload.meta || null; })
+      .addCase(fetchWorkshopBatches.rejected,  (s, a) => { s.batchesStatus = 'failed'; s.batchesError = a.payload; })
+      // fetchWorkshopBatchById
+      .addCase(fetchWorkshopBatchById.pending,   (s) => { s.selectedBatchStatus = 'loading'; })
+      .addCase(fetchWorkshopBatchById.fulfilled, (s, a) => { s.selectedBatchStatus = 'succeeded'; s.selectedBatch = a.payload; })
+      .addCase(fetchWorkshopBatchById.rejected,  (s) => { s.selectedBatchStatus = 'failed'; })
+      // updateWorkshopBatch
+      .addCase(updateWorkshopBatch.fulfilled, (s, a) => {
+        const idx = s.batches.findIndex(b => b._id === a.payload._id);
+        if (idx !== -1) s.batches[idx] = a.payload;
+        if (s.selectedBatch?._id === a.payload._id) s.selectedBatch = a.payload;
+      });
   },
 });
 
@@ -250,5 +328,13 @@ export const selectWsRegistrationsMeta = (s) => s.workshops.registrationsMeta;
 export const selectWsRegistrationsStatus = (s) => s.workshops.registrationsStatus;
 export const selectSubmitStatus        = (s) => s.workshops.submitStatus;
 export const selectSubmitError         = (s) => s.workshops.submitError;
+export const selectWsBatches           = (s) => s.workshops.batches;
+export const selectWsBatchesMeta       = (s) => s.workshops.batchesMeta;
+export const selectWsBatchesStatus     = (s) => s.workshops.batchesStatus;
+export const selectWsBatchesError      = (s) => s.workshops.batchesError;
+export const selectSelectedBatch       = (s) => s.workshops.selectedBatch;
+export const selectSelectedBatchStatus = (s) => s.workshops.selectedBatchStatus;
+export const selectBatchSubmitStatus   = (s) => s.workshops.batchSubmitStatus;
+export const selectBatchSubmitError    = (s) => s.workshops.batchSubmitError;
 
 export default workshopSlice.reducer;
