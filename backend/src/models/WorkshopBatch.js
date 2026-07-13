@@ -19,6 +19,5 @@ const workshopBatchSchema = new mongoose.Schema({
 }, { timestamps: true, collection: 'workshopBatches' });
 
 workshopBatchSchema.index({ workshopId: 1 });
-workshopBatchSchema.index({ batchCode: 1 }, { unique: true });
 
 module.exports = mongoose.models.WorkshopBatch || mongoose.model('WorkshopBatch', workshopBatchSchema);
