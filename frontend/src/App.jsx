@@ -80,6 +80,7 @@ import TrainerAssignments from './pages/trainer/Assignments';
 import TrainerSettings from './pages/trainer/Settings';
 import SessionDetail from './pages/trainer/SessionDetail';
 import MyWorkshops          from './pages/trainer/MyWorkshops';
+import TrainerBatches       from './pages/trainer/TrainerBatches';
 import LiveWorkshop         from './pages/trainer/LiveWorkshop';
 import WorkshopParticipants from './pages/trainer/WorkshopParticipants';
 import WorkshopResources    from './pages/trainer/WorkshopResources';
@@ -201,7 +202,7 @@ function App() {
         <Route element={<ProtectedRoute allowedRoles={['trainer']} />}>
           <Route path="/trainer" element={<TrainerLayout />}>
             <Route path="dashboard"   element={<TrainerDashboard />} />
-              <Route path="batches"       element={<AdminBatches />} />
+              <Route path="batches"       element={<TrainerBatches />} />
             <Route path="sessions"    element={<TrainerSessions />} />
             <Route path="attendance"  element={<TrainerAttendance />} />
             <Route path="assignments" element={<TrainerAssignments />} />
@@ -211,6 +212,7 @@ function App() {
             <Route path="sessions/:id/edit" element={<SessionDetail mode="edit" />} />
             <Route path="batches/view/:id"  element={<BatchDetails />} />
             <Route path="workshops"              element={<MyWorkshops />} />
+            <Route path="workshop-batches"        element={<TrainerBatches />} />
             <Route path="workshops/live"         element={<LiveWorkshop />} />
             <Route path="workshops/participants" element={<WorkshopParticipants />} />
             <Route path="workshops/resources"    element={<WorkshopResources />} />

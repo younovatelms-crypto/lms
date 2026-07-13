@@ -242,6 +242,60 @@ router.delete('/admin/registrations/:id', protect, authorize('admin'), async (re
 
 // ── Workshop Batch routes (all BEFORE /:id) ──────────────────────────────────
 
+// PATCH /api/workshops/batches/:batchId/assign-trainer
+router.patch('/batches/:batchId/assign-trainer', protect, authorize('admin'), async (req, res) => {
+  try {
+    if (!isValidId(req.params.batchId)) return res.status(400).json({ success: false, message: 'Invalid batch ID.' });
+    const { trainerId } = req.body;
+    if (!trainerId || !isValidId(trainerId)) return res.status(400).json({ success: false, message: 'Valid trainerId is required.' });
+
+    const trainer = await User.findById(trainerId).select('name email role').lean();
+    if (!trainer) return res.status(404).json({ success: false, message: 'Trainer not found.' });
+    if (trainer.role !== 'trainer') return res.status(400).json({ success: false, message: 'Selected user is not a trainer.' });
+
+    const existingBatch = await WorkshopBatch.findById(req.params.batchId).lean();
+    if (!existingBatch) return res.status(404).json({ success: false, message: 'Batch not found.' });
+    const isReassign = existingBatch.trainerId != null;
+
+    const batch = await WorkshopBatch.findByIdAndUpdate(
+      req.params.batchId,
+      { $set: { trainerId, trainer: trainer.name } },
+      { new: true, runValidators: true }
+    ).populate('workshopId', 'title date mode').populate('trainerId', 'name email');
+
+    if (!batch) return res.status(404).json({ success: false, message: 'Batch not found.' });
+    return res.json({ success: true, isReassign, data: batch });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// PATCH /api/workshops/batches/:batchId/unassign-trainer
+router.patch('/batches/:batchId/unassign-trainer', protect, authorize('admin'), async (req, res) => {
+  try {
+    if (!isValidId(req.params.batchId)) return res.status(400).json({ success: false, message: 'Invalid batch ID.' });
+    const batch = await WorkshopBatch.findByIdAndUpdate(
+      req.params.batchId,
+      { $set: { trainerId: null, trainer: '' } },
+      { new: true, runValidators: true }
+    ).populate('workshopId', 'title date mode').populate('trainerId', 'name email');
+    if (!batch) return res.status(404).json({ success: false, message: 'Batch not found.' });
+    return res.json({ success: true, data: batch });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// GET /api/workshops/batches/trainer-list — fetch all trainers for assign modal
+router.get('/trainer-list', protect, authorize('admin'), async (req, res) => {
+  try {
+    const trainers = await User.find({ role: 'trainer', isActive: true }).select('name email profilePicture').lean();
+    return res.json({ success: true, data: trainers });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+});
+
 // POST /api/workshops/batches — create a batch
 router.post('/batches', protect, authorize('admin'), async (req, res) => {
   try {
@@ -312,12 +366,14 @@ router.post('/batches', protect, authorize('admin'), async (req, res) => {
   }
 });
 
-// GET /api/workshops/batches — all batches
-router.get('/batches', protect, authorize('admin'), async (req, res) => {
+// GET /api/workshops/batches — all batches (admin) or trainer's own batches
+router.get('/batches', protect, authorize('admin', 'trainer'), async (req, res) => {
   try {
     const { workshopId, page = 1, limit = 50 } = req.query;
     const filter = {};
     if (workshopId && isValidId(workshopId)) filter.workshopId = workshopId;
+    // Trainers only see their own batches
+    if (req.user.role === 'trainer') filter.trainerId = req.user._id;
     const skip = (Number(page) - 1) * Number(limit);
     const total = await WorkshopBatch.countDocuments(filter);
     const batches = await WorkshopBatch.find(filter)
@@ -325,6 +381,7 @@ router.get('/batches', protect, authorize('admin'), async (req, res) => {
       .skip(skip)
       .limit(Number(limit))
       .populate('workshopId', 'title date mode')
+      .populate('trainerId', 'name email')
       .lean();
     const result = batches.map(b => ({ ...b, traineeCount: b.registrationIds?.length || 0 }));
     return res.json({ success: true, data: { batches: result, meta: { total, page: Number(page), limit: Number(limit), pages: Math.ceil(total / Number(limit)) } } });
@@ -334,14 +391,19 @@ router.get('/batches', protect, authorize('admin'), async (req, res) => {
 });
 
 // GET /api/workshops/batches/:batchId — single batch with populated trainees
-router.get('/batches/:batchId', protect, authorize('admin'), async (req, res) => {
+router.get('/batches/:batchId', protect, authorize('admin', 'trainer'), async (req, res) => {
   try {
     if (!isValidId(req.params.batchId)) return res.status(400).json({ success: false, message: 'Invalid batch ID.' });
     const batch = await WorkshopBatch.findById(req.params.batchId)
       .populate('workshopId', 'title date mode')
+      .populate('trainerId', 'name email')
       .populate('registrationIds', 'fullName email phone whatsapp college qualification city state registrationStatus registrationDate')
       .lean();
     if (!batch) return res.status(404).json({ success: false, message: 'Batch not found.' });
+    // Trainer access control — only assigned trainer can view
+    if (req.user.role === 'trainer' && (!batch.trainerId || batch.trainerId._id.toString() !== req.user._id.toString())) {
+      return res.status(403).json({ success: false, message: 'Forbidden — you are not assigned to this batch.' });
+    }
     return res.json({ success: true, data: batch });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
