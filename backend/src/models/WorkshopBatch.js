@@ -4,9 +4,10 @@ const mongoose = require('mongoose');
 const workshopBatchSchema = new mongoose.Schema({
   workshopId:      { type: mongoose.Schema.Types.ObjectId, ref: 'Workshop', required: true },
   batchName:       { type: String, required: true, trim: true },
-  batchCode:       { type: String, required: true, trim: true, unique: true },
+  batchCode:       { type: String, required: true, trim: true },
   registrationIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'WorkshopPublicRegistration' }],
   trainer:         { type: String, default: '', trim: true },
+  trainerId:       { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
   startDate:       { type: Date, required: true },
   endDate:         { type: Date },
   startTime:       { type: String, default: '' },
