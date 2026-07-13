@@ -271,6 +271,12 @@ router.post('/batches', protect, authorize('admin'), async (req, res) => {
     if (regs.length !== registrationIds.length)
       return res.status(404).json({ success: false, message: 'One or more selected registrations were not found.' });
 
+    // Ensure no duplicates slipped in via different ObjectId representations
+    const canonicalIds = regs.map(r => r._id.toString());
+    if (new Set(canonicalIds).size !== canonicalIds.length)
+      return res.status(400).json({ success: false, message: 'Duplicate registration IDs are not allowed.' });
+
+
     const wrongWorkshop = regs.find(r => r.workshopId.toString() !== workshopId.toString());
     if (wrongWorkshop)
       return res.status(400).json({ success: false, message: `Selected trainee "${wrongWorkshop.fullName}" does not belong to this workshop.` });

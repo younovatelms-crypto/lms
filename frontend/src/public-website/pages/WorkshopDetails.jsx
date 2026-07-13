@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+
 import { useParams, useNavigate } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import {
@@ -30,30 +31,113 @@ export default function WorkshopDetails() {
     if (id) dispatch(fetchWorkshopById(id));
   }, [id, dispatch]);
 
-  if (status === 'loading') {
+  const workshopId = id;
+
+  const isLoading = status === 'loading';
+  const isFailed = status === 'failed';
+  const isSucceeded = status === 'succeeded';
+  const isEmpty = !workshop && (isSucceeded || isFailed);
+
+  if (isLoading) {
     return (
-      <div style={{ maxWidth: 1200, margin: '0 auto', padding: '80px 24px', textAlign: 'center', color: '#475569' }}>
+      <div style={{ maxWidth: 1200, margin: '0 auto', padding: '80px 24px', textAlign: 'center', color: '#0F172A' }}>
         Loading workshop...
       </div>
     );
   }
 
-  if (status === 'failed' || (!workshop && status === 'succeeded')) {
+  if (isEmpty) {
     return (
-      <div style={{ maxWidth: 1200, margin: '0 auto', padding: '80px 24px', textAlign: 'center', color: '#475569' }}>
-        Workshop not found.{' '}
-        <button onClick={() => navigate('/workshops')} style={{ background: 'none', border: 'none', color: '#2563EB', cursor: 'pointer', fontWeight: 700 }}>
+      <div style={{ maxWidth: 1200, margin: '0 auto', padding: '80px 24px', textAlign: 'center' }}>
+        <div style={{ color: '#0F172A', fontWeight: 950, fontSize: 22 }}>Workshop not found</div>
+        <div style={{ marginTop: 8, color: '#475569', fontWeight: 700 }}>
+          We couldn’t load details for this workshop.
+        </div>
+        <button
+          onClick={() => navigate('/workshops')}
+          style={{
+            marginTop: 18,
+            background: 'none',
+            border: 'none',
+            color: '#2563EB',
+            cursor: 'pointer',
+            fontWeight: 900,
+            fontSize: 14,
+          }}
+        >
           Back to Workshops
         </button>
       </div>
     );
   }
 
-  if (!workshop) return null;
+  // Never return a blank page
+  if (!workshop) {
+    return (
+      <div style={{ maxWidth: 1200, margin: '0 auto', padding: '80px 24px', textAlign: 'center' }}>
+        <div style={{ color: '#0F172A', fontWeight: 950, fontSize: 22 }}>No workshop found</div>
+        <button
+          onClick={() => navigate('/workshops')}
+          style={{
+            marginTop: 18,
+            background: 'none',
+            border: 'none',
+            color: '#2563EB',
+            cursor: 'pointer',
+            fontWeight: 900,
+            fontSize: 14,
+          }}
+        >
+          Back to Workshops
+        </button>
+      </div>
+    );
+  }
 
   const isPaid = workshop.isPaid ?? (workshop.feeType === 'Paid') ?? false;
   const trainerName = workshop.trainerName || workshop.trainerId?.name || '—';
-  const isUpcoming = ['Published', 'upcoming'].includes(workshop.status);
+
+  // Status normalization
+  const workshopStatus = workshop.status || (workshop.published ? 'Published' : 'Draft');
+  const isCompleted = workshopStatus === 'Completed' || workshopStatus === 'completed' || workshopStatus === 'COMPLETED';
+  const isUpcoming = workshopStatus === 'Published' || workshopStatus === 'upcoming' || workshopStatus === 'UPCOMING';
+
+  const registrationOpen = workshop.registrationOpen === true;
+  const availableSeats = Number(workshop.availableSeats ?? workshop.seats ?? workshop.maxSeats ?? 0);
+  const isPublished = workshop.published === true || workshopStatus === 'Published';
+
+  const canRegister = isPublished && registrationOpen && isUpcoming && availableSeats > 0 && !isCompleted;
+
+  const registerLabel = !isPublished
+    ? 'Registration Closed'
+    : !registrationOpen
+      ? 'Registration Closed'
+      : isCompleted
+        ? 'Completed'
+        : availableSeats <= 0
+          ? 'Workshop Full'
+          : 'Register for Workshop';
+
+  const showRegisterButton = canRegister;
+  const shouldHideRegisterForCompleted = isCompleted;
+
+  const certificateEnabled = workshop.certificateEnabled ?? workshop.certificate ?? false;
+
+  const fmtDate = (d) => {
+    try {
+      return new Date(d).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: '2-digit' });
+    } catch {
+      return d || '—';
+    }
+  };
+
+  const duration = workshop.duration
+    ? `${workshop.duration} min`
+    : workshop.totalDuration
+      ? `${workshop.totalDuration} min`
+      : workshop.expectedDuration
+        ? `${workshop.expectedDuration} min`
+        : '—';
 
   return (
     <div style={{ background: '#F8FAFC', minHeight: '100vh' }}>
@@ -74,11 +158,33 @@ export default function WorkshopDetails() {
             </p>
 
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginTop: 18 }}>
+              <InfoPill label="Category" value={workshop.category || '—'} />
               <InfoPill label="Trainer" value={trainerName} />
-              <InfoPill label="Date" value={fmt(workshop.date || workshop.startDate)} />
-              <InfoPill label="Duration" value={workshop.duration ? `${workshop.duration} min` : '90 min'} />
-              <InfoPill label="Mode" value={workshop.mode || 'Online'} />
-              <InfoPill label="Seats" value={`${workshop.availableSeats ?? workshop.maxSeats ?? 0} available`} />
+              <InfoPill label="Mode" value={workshop.mode || '—'} />
+
+              <InfoPill
+                label="Start Date"
+                value={fmtDate(workshop.startDate || workshop.date || workshop.start || workshop.startsOn)}
+              />
+              <InfoPill
+                label="End Date"
+                value={fmtDate(workshop.endDate || workshop.end || workshop.endsOn)}
+              />
+
+              <InfoPill label="Duration" value={duration} />
+
+              <InfoPill label="Capacity" value={`${workshop.maxSeats ?? workshop.capacity ?? 0}`} />
+              <InfoPill label="Available Seats" value={`${availableSeats}`} />
+
+              <InfoPill
+                label="Workshop Status"
+                value={isCompleted ? 'Completed' : (workshopStatus || '—')}
+              />
+              <InfoPill label="Pricing" value={isPaid ? 'Paid' : 'Free'} />
+              <InfoPill
+                label="Certificate"
+                value={certificateEnabled ? 'Available' : 'Not Available'}
+              />
             </div>
 
             {workshop.learningOutcomes && (
@@ -119,25 +225,60 @@ export default function WorkshopDetails() {
               </div>
 
               <div style={{ marginTop: 16, display: 'grid', gap: 12 }}>
-                {isUpcoming && (
-                  <button
-                    onClick={() => navigate(`/workshop/register?workshopId=${workshop._id}`)}
-                    style={{
-                      padding: '12px 14px', borderRadius: 12, border: 'none',
-                      background: 'linear-gradient(135deg, #1E3A8A, #2563EB)',
-                      color: '#fff', fontWeight: 900, cursor: 'pointer', fontSize: 14,
-                      boxShadow: '0 4px 16px rgba(37,99,235,0.35)',
-                    }}
-                  >
-                    Register for Workshop
-                  </button>
+                {/* Register visibility + availability handling */}
+                {!shouldHideRegisterForCompleted && (
+                  <>
+                    {!canRegister ? (
+                      <div
+                        style={{
+                          padding: '12px 14px',
+                          borderRadius: 12,
+                          border: '1.5px solid #E2E8F0',
+                          background: 'rgba(148,163,184,0.10)',
+                          color: '#0F172A',
+                          fontWeight: 950,
+                          textAlign: 'center',
+                        }}
+                      >
+                        {workshop.registrationOpen === false ? 'Registration Closed' : availableSeats <= 0 ? 'Workshop Full' : 'Registration Closed'}
+                      </div>
+                    ) : null}
+
+                    {showRegisterButton && (
+                      <button
+                        disabled={!canRegister}
+                        onClick={() => navigate(`/workshop/register?workshopId=${workshop._id}`)}
+                        style={{
+                          padding: '12px 14px',
+                          borderRadius: 12,
+                          border: 'none',
+                          background: canRegister
+                            ? 'linear-gradient(135deg, #1E3A8A, #2563EB)'
+                            : 'rgba(148,163,184,0.45)',
+                          color: '#FFFFFF',
+                          fontWeight: 950,
+                          cursor: canRegister ? 'pointer' : 'not-allowed',
+                          fontSize: 14,
+                          boxShadow: canRegister ? '0 4px 16px rgba(37,99,235,0.35)' : 'none',
+                        }}
+                      >
+                        {registerLabel}
+                      </button>
+                    )}
+                  </>
                 )}
+
                 <button
                   onClick={() => navigate('/workshops')}
                   style={{
-                    padding: '12px 14px', borderRadius: 12,
+                    padding: '12px 14px',
+                    borderRadius: 12,
                     border: '1.5px solid #E2E8F0',
-                    background: 'transparent', color: '#475569', fontWeight: 900, cursor: 'pointer', fontSize: 14,
+                    background: 'transparent',
+                    color: '#475569',
+                    fontWeight: 900,
+                    cursor: 'pointer',
+                    fontSize: 14,
                   }}
                 >
                   Back to Workshops
