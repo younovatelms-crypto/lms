@@ -50,6 +50,8 @@ import WorkshopAttendance         from './pages/admin/workshops/WorkshopAttendan
 import AdminWorkshopFeedback      from './pages/admin/workshops/WorkshopFeedback';
 import AdminWorkshopCertificates  from './pages/admin/workshops/WorkshopCertificates';
 import WorkshopReports         from './pages/admin/workshops/WorkshopReports';
+import WorkshopBatchesAdmin      from './pages/admin/workshops/WorkshopBatches';
+
 
 import AdminPipeline from './pages/admin/Pipeline';
 import AdminInterviews from './pages/admin/Interviews';
@@ -168,6 +170,7 @@ function App() {
             <Route path="workshops/feedback"        element={<AdminWorkshopFeedback />} />
             <Route path="workshops/certificates"    element={<AdminWorkshopCertificates />} />
             <Route path="workshops/reports"         element={<WorkshopReports />} />
+            <Route path="workshops/batches"       element={<WorkshopBatchesAdmin />} />
 
             <Route path="batches"       element={<AdminBatches />} />
 

@@ -48,6 +48,16 @@ export default function WorkshopRegistrationsAdmin() {
   const [viewReg, setViewReg] = useState(null);
   const [busyId, setBusyId] = useState(null);
 
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [createBusy, setCreateBusy] = useState(false);
+
+  const approvedSelectedCount = useMemo(
+    () => selectedIds.length,
+    [selectedIds]
+  );
+
+
   const load = (p = page) => {
     dispatch(fetchWorkshopRegistrations({
       page: p, limit: 20,
@@ -88,6 +98,112 @@ export default function WorkshopRegistrationsAdmin() {
     return c;
   }, [registrations, meta]);
 
+  const selectedApprovedRegs = useMemo(
+    () => registrations.filter(r => selectedIds.includes(r._id)),
+    [registrations, selectedIds]
+  );
+
+  const workshopIdFromSelection = selectedApprovedRegs[0]?.workshopId?._id || selectedApprovedRegs[0]?.workshopId || null;
+
+  const [form, setForm] = useState({
+    batchName: '',
+    batchCode: '',
+    workshopId: '',
+    trainer: '',
+    startDate: '',
+    endDate: '',
+    startTime: '',
+    endTime: '',
+    mode: 'Online',
+    capacity: '',
+    notes: '',
+  });
+
+  const openCreate = () => {
+    const workshopId = workshopIdFromSelection;
+    if (!workshopId) {
+      alert('Select trainees from a single workshop first.');
+      return;
+    }
+    // Pre-fill workshopId + trainer from first selected registration if needed
+    const trainerGuess = '';
+    setForm(prev => ({
+      ...prev,
+      workshopId,
+      trainer: trainerGuess,
+      startDate: prev.startDate,
+    }));
+    setCreateOpen(true);
+  };
+
+  const resetCreate = () => {
+    setCreateOpen(false);
+    setCreateBusy(false);
+    setForm({
+      batchName: '',
+      batchCode: '',
+      workshopId: '',
+      trainer: '',
+      startDate: '',
+      endDate: '',
+      startTime: '',
+      endTime: '',
+      mode: 'Online',
+      capacity: '',
+      notes: '',
+    });
+  };
+
+  const handleCreateBatch = async () => {
+    if (createBusy) return;
+    if (!selectedIds.length) return;
+
+
+    const workshopId = workshopIdFromSelection;
+    if (!workshopId) {
+      alert('Selected trainees must belong to a workshop.');
+      return;
+    }
+
+    // Ensure all selected registrations are in same workshop (UI guard; backend also validates)
+    const distinctWorkshopIds = selectedApprovedRegs.map(r => (r.workshopId?._id || r.workshopId?.toString?.() || r.workshopId)).filter(Boolean);
+    const uniq = Array.from(new Set(distinctWorkshopIds.map(String)));
+    if (uniq.length > 1) {
+      alert('Selected trainees must belong to the same workshop.');
+      return;
+    }
+
+    const payload = {
+      workshopId,
+      batchName: form.batchName,
+      batchCode: form.batchCode,
+      registrationIds: selectedIds,
+      trainer: form.trainer || '',
+      startDate: form.startDate ? new Date(form.startDate).toISOString() : null,
+      endDate: form.endDate ? new Date(form.endDate).toISOString() : undefined,
+      startTime: form.startTime || '',
+      endTime: form.endTime || '',
+      mode: form.mode || 'Online',
+      capacity: form.capacity === '' ? undefined : Number(form.capacity),
+      status: 'Active',
+      notes: form.notes || '',
+    };
+
+    setCreateBusy(true);
+    try {
+      await dispatch(createWorkshopBatch(payload)).unwrap?.();
+      dispatch(fetchWorkshopBatches({ page: 1, limit: 50 }));
+
+      resetCreate();
+      setSelectedIds([]);
+      alert('Batch created successfully.');
+    } catch (err) {
+      alert(err || 'Failed to create batch');
+    } finally {
+      setCreateBusy(false);
+    }
+  };
+
   return (
     <div style={S.page}>
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 18, flexWrap: 'wrap', gap: 12 }}>
@@ -97,8 +213,21 @@ export default function WorkshopRegistrationsAdmin() {
             {meta?.total ?? registrations.length} total · {counts.Registered ?? 0} registered · {counts.Approved ?? 0} approved · {counts.Rejected ?? 0} rejected
           </p>
         </div>
-        <button style={S.btnGhost} onClick={() => load(page)}>↻ Refresh</button>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+          <div style={{ fontSize: 13, color: '#0F172A', fontWeight: 800 }}>
+            Selected: {approvedSelectedCount}
+          </div>
+          <button
+            style={{ ...S.btnPri, background: '#1E3A5F', opacity: approvedSelectedCount ? 1 : 0.5 }}
+            disabled={!approvedSelectedCount}
+            onClick={openCreate}
+          >
+            <i className="ti ti-plus" style={{ fontSize: 14, marginRight: 6 }} /> Create Batch
+          </button>
+          <button style={S.btnGhost} onClick={() => load(page)}>↻ Refresh</button>
+        </div>
       </div>
+
 
       {/* Filters */}
       <div style={{ display: 'flex', gap: 10, marginBottom: 16, flexWrap: 'wrap' }}>
@@ -123,19 +252,37 @@ export default function WorkshopRegistrationsAdmin() {
             <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 900 }}>
               <thead>
                 <tr>
-                  {['Student','Email','Phone','Workshop','College','Qualification','Date','Status','Actions'].map(h => (
+                {['Select','Student','Email','Phone','Workshop','College','Qualification','Date','Status','Actions'].map(h => (
                     <th key={h} style={S.th}>{h}</th>
                   ))}
+
                 </tr>
               </thead>
               <tbody>
                 {registrations.length === 0 ? (
-                  <tr><td colSpan={9} style={{ ...S.td, textAlign: 'center', padding: 40, color: '#94A3B8' }}>
+                  <tr><td colSpan={10} style={{ ...S.td, textAlign: 'center', padding: 40, color: '#94A3B8' }}>
                     No registrations found.
                   </td></tr>
                 ) : registrations.map((r, i) => (
                   <tr key={r._id} style={{ background: i % 2 ? '#FAFAFA' : '#fff' }}>
+                    <td style={S.td}>
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.includes(r._id)}
+                        disabled={r.registrationStatus !== 'Approved'}
+                        onChange={(e) => {
+                          setSelectedIds(prev => {
+                            const next = new Set(prev);
+                            if (e.target.checked) next.add(r._id);
+                            else next.delete(r._id);
+                            return Array.from(next);
+                          });
+                        }}
+                        aria-label={`Select ${r.fullName}`}
+                      />
+                    </td>
                     <td style={S.td}><span style={{ fontWeight: 700, color: '#0F172A' }}>{r.fullName}</span></td>
+
                     <td style={S.td}>{r.email}</td>
                     <td style={S.td}>{r.phone}</td>
                     <td style={S.td}>{r.workshopName || r.workshopId?.title || '—'}</td>
@@ -183,9 +330,101 @@ export default function WorkshopRegistrationsAdmin() {
         )}
       </div>
 
+      {/* Create Batch Modal */}
+      {createOpen && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: 16 }} onClick={() => { if (!createBusy) resetCreate(); }}>
+          <div style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 820, boxShadow: '0 20px 60px rgba(15,23,42,0.3)', overflow: 'hidden' }} onClick={e => e.stopPropagation()}>
+            <div style={{ padding: '18px 20px', borderBottom: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: '#0F172A' }}>Create Workshop Batch</h3>
+                <div style={{ marginTop: 4, fontSize: 12.5, fontWeight: 800, color: '#64748B' }}>Selected Trainees: {approvedSelectedCount}</div>
+              </div>
+              <button onClick={() => resetCreate()} style={{ background: 'none', border: 'none', fontSize: 20, cursor: 'pointer', color: '#64748B' }}>×</button>
+            </div>
+
+            <div style={{ padding: 20 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                <div>
+                  <div style={{ fontSize: 11, fontWeight: 800, color: '#94A3B8', textTransform: 'uppercase', marginBottom: 4 }}>Batch Name *</div>
+                  <input style={S.input} value={form.batchName} onChange={e => setForm(f => ({ ...f, batchName: e.target.value }))} placeholder="e.g. AI Boot-Up Batch 01" />
+                </div>
+                <div>
+                  <div style={{ fontSize: 11, fontWeight: 800, color: '#94A3B8', textTransform: 'uppercase', marginBottom: 4 }}>Batch Code *</div>
+                  <input style={S.input} value={form.batchCode} onChange={e => setForm(f => ({ ...f, batchCode: e.target.value }))} placeholder="e.g. AIB-001" />
+                </div>
+
+                <div>
+                  <div style={{ fontSize: 11, fontWeight: 800, color: '#94A3B8', textTransform: 'uppercase', marginBottom: 4 }}>Workshop *</div>
+                  <input style={S.input} disabled value={form.workshopId || (workshopIdFromSelection || '')} />
+                </div>
+                <div>
+                  <div style={{ fontSize: 11, fontWeight: 800, color: '#94A3B8', textTransform: 'uppercase', marginBottom: 4 }}>Trainer</div>
+                  <input style={S.input} value={form.trainer} onChange={e => setForm(f => ({ ...f, trainer: e.target.value }))} placeholder="Trainer name" />
+                </div>
+
+                <div>
+                  <div style={{ fontSize: 11, fontWeight: 800, color: '#94A3B8', textTransform: 'uppercase', marginBottom: 4 }}>Start Date *</div>
+                  <input style={S.input} type="date" value={form.startDate} onChange={e => setForm(f => ({ ...f, startDate: e.target.value }))} />
+                </div>
+                <div>
+                  <div style={{ fontSize: 11, fontWeight: 800, color: '#94A3B8', textTransform: 'uppercase', marginBottom: 4 }}>End Date</div>
+                  <input style={S.input} type="date" value={form.endDate} onChange={e => setForm(f => ({ ...f, endDate: e.target.value }))} />
+                </div>
+
+                <div>
+                  <div style={{ fontSize: 11, fontWeight: 800, color: '#94A3B8', textTransform: 'uppercase', marginBottom: 4 }}>Start Time</div>
+                  <input style={S.input} value={form.startTime} onChange={e => setForm(f => ({ ...f, startTime: e.target.value }))} placeholder="e.g. 10:00" />
+                </div>
+                <div>
+                  <div style={{ fontSize: 11, fontWeight: 800, color: '#94A3B8', textTransform: 'uppercase', marginBottom: 4 }}>End Time</div>
+                  <input style={S.input} value={form.endTime} onChange={e => setForm(f => ({ ...f, endTime: e.target.value }))} placeholder="e.g. 12:00" />
+                </div>
+
+                <div>
+                  <div style={{ fontSize: 11, fontWeight: 800, color: '#94A3B8', textTransform: 'uppercase', marginBottom: 4 }}>Mode</div>
+                  <select style={S.input} value={form.mode} onChange={e => setForm(f => ({ ...f, mode: e.target.value }))}>
+                    <option value="Online">Online</option>
+                    <option value="Offline">Offline</option>
+                    <option value="Hybrid">Hybrid</option>
+                  </select>
+                </div>
+                <div>
+                  <div style={{ fontSize: 11, fontWeight: 800, color: '#94A3B8', textTransform: 'uppercase', marginBottom: 4 }}>Capacity *</div>
+                  <input style={S.input} type="number" min={1} value={form.capacity} onChange={e => setForm(f => ({ ...f, capacity: e.target.value }))} placeholder="e.g. 30" />
+                </div>
+
+                <div style={{ gridColumn: '1 / -1' }}>
+                  <div style={{ fontSize: 11, fontWeight: 800, color: '#94A3B8', textTransform: 'uppercase', marginBottom: 4 }}>Notes</div>
+                  <textarea style={{ ...S.input, minHeight: 90, resize: 'vertical' }} value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} placeholder="Optional notes" />
+                </div>
+              </div>
+
+              <div style={{ marginTop: 14, background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 14, padding: 14 }}>
+                <div style={{ fontSize: 12, fontWeight: 900, color: '#0F172A', marginBottom: 8 }}>Selected Trainees</div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                  {selectedApprovedRegs.map(r => (
+                    <span key={r._id} style={{ background: '#fff', border: '1px solid #E2E8F0', borderRadius: 999, padding: '4px 10px', fontSize: 12.5, fontWeight: 800, color: '#334155' }}>
+                      {r.fullName}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div style={{ padding: '14px 20px', borderTop: '1px solid #E2E8F0', display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <button style={S.btnGhost} onClick={() => resetCreate()} disabled={createBusy}>Cancel</button>
+              <button style={{ ...S.btnPri, background: '#1E3A5F', opacity: createBusy ? 0.7 : 1 }} onClick={handleCreateBatch} disabled={createBusy}>
+                {createBusy ? 'Creating...' : 'Create Batch'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* View Modal */}
       {viewReg && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: 16 }} onClick={() => setViewReg(null)}>
+
           <div style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 520, boxShadow: '0 20px 60px rgba(15,23,42,0.3)', overflow: 'hidden' }} onClick={e => e.stopPropagation()}>
             <div style={{ padding: '18px 20px', borderBottom: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: '#0F172A' }}>Registration Details</h3>

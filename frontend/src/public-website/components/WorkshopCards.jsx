@@ -6,19 +6,31 @@ const fmt = (d) => {
 };
 
 // Normalize both API shape and legacy mock shape
-const normalize = (w) => ({
-  id:          w._id || w.id,
-  title:       w.title || w.name || 'Workshop',
-  description: w.description || '',
-  trainer:     w.trainerName || w.trainer || w.trainerId?.name || '',
-  date:        w.date || w.startDate,
-  duration:    w.duration ? `${w.duration} min` : '90 min',
-  seats:       w.availableSeats ?? w.seats ?? w.maxSeats ?? 0,
-  isPaid:      w.isPaid ?? (w.feeType === 'Paid') ?? false,
-  hasCert:     w.certificateEnabled ?? w.certificate ?? false,
-  isUpcoming:  ['Published', 'upcoming'].includes(w.status) || !w.status,
-  mode:        w.mode || 'Online',
-});
+const normalize = (w) => {
+  const status = w.status || (w.published ? 'Published' : 'Draft');
+  const isCompleted = status === 'Completed' || status === 'completed' || status === 'COMPLETED';
+  const isUpcoming = status === 'Published' || status === 'upcoming' || status === 'UPCOMING';
+
+  return {
+    id:          w._id || w.id,
+    title:       w.title || w.name || 'Workshop',
+    subtitle:    w.subtitle || '',
+    description: w.description || '',
+    trainer:     w.trainerName || w.trainer || w.trainerId?.name || '',
+    date:        w.date || w.startDate,
+    duration:    w.duration ? `${w.duration} min` : '90 min',
+    seats:       w.availableSeats ?? w.seats ?? w.maxSeats ?? 0,
+    maxSeats:    w.maxSeats ?? w.capacity ?? 0,
+    registrationOpen: w.registrationOpen === true,
+    published:   w.published === true || status === 'Published',
+    isPaid:      w.isPaid ?? (w.feeType === 'Paid') ?? false,
+    hasCert:     w.certificateEnabled ?? w.certificate ?? false,
+    isUpcoming,
+    isCompleted,
+    mode:        w.mode || 'Online',
+    status,
+  };
+};
 
 function WorkshopCard({ w: raw, onDetails, onRegister, compact = false }) {
   const w = normalize(raw);
@@ -135,21 +147,48 @@ function WorkshopCard({ w: raw, onDetails, onRegister, compact = false }) {
         >
           Details
         </button>
-        {w.isUpcoming && (
-          <button onClick={onRegister} style={{
-            flex: 1, padding: '10px 14px', borderRadius: 10,
-            border: 'none',
-            background: 'linear-gradient(135deg, #1E3A8A, #2563EB)',
-            color: '#fff', fontWeight: 700, fontSize: 13, cursor: 'pointer',
-            boxShadow: '0 4px 16px rgba(37,99,235,0.35)',
-            transition: 'all 0.2s',
-          }}
-            onMouseEnter={e => { e.currentTarget.style.boxShadow = '0 6px 24px rgba(37,99,235,0.55)'; e.currentTarget.style.transform = 'translateY(-1px)'; }}
-            onMouseLeave={e => { e.currentTarget.style.boxShadow = '0 4px 16px rgba(37,99,235,0.35)'; e.currentTarget.style.transform = 'translateY(0)'; }}
-          >
-            Register →
-          </button>
-        )}
+        {(() => {
+          const canRegister = w.published && w.registrationOpen && w.isUpcoming && w.seats > 0 && !w.isCompleted;
+          return (
+            <button
+              onClick={canRegister ? onRegister : undefined}
+              disabled={!canRegister}
+              style={{
+                flex: 1,
+                padding: '10px 14px',
+                borderRadius: 10,
+                border: 'none',
+                background: canRegister
+                  ? 'linear-gradient(135deg, #1E3A8A, #2563EB)'
+                  : 'rgba(148,163,184,0.35)',
+                color: '#fff',
+                fontWeight: 700,
+                fontSize: 13,
+                cursor: canRegister ? 'pointer' : 'not-allowed',
+                boxShadow: canRegister ? '0 4px 16px rgba(37,99,235,0.35)' : 'none',
+                transition: 'all 0.2s',
+              }}
+              onMouseEnter={e => {
+                if (!canRegister) return;
+                e.currentTarget.style.boxShadow = '0 6px 24px rgba(37,99,235,0.55)';
+                e.currentTarget.style.transform = 'translateY(-1px)';
+              }}
+              onMouseLeave={e => {
+                if (!canRegister) return;
+                e.currentTarget.style.boxShadow = '0 4px 16px rgba(37,99,235,0.35)';
+                e.currentTarget.style.transform = 'translateY(0)';
+              }}
+            >
+              {w.isCompleted
+                ? 'Completed'
+                : !w.published || w.registrationOpen === false
+                  ? 'Registration Closed'
+                  : w.seats <= 0
+                    ? 'Workshop Full'
+                    : 'Register →'}
+            </button>
+          );
+        })()}
       </div>
     </div>
   );
