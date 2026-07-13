@@ -15,6 +15,7 @@ const path     = require('path');
 const fs       = require('fs');
 
 const Workshop = require('../models/Workshop');
+const WorkshopBatch = require('../models/WorkshopBatch');
 const {
   WorkshopRegistration,
   WorkshopAttendance,
@@ -49,36 +50,42 @@ const upload = multer({
 const isValidId = (id) => mongoose.Types.ObjectId.isValid(id);
 
 // ═════════════════════════════════════════════════════════════════════════════
-// GET /api/trainer/workshops
-// Returns all workshops assigned to this trainer with registration counts
+// GET /api/trainer/workshops/my-batches
+// Returns only batches where trainerId === logged-in trainer
+// MUST be before /:id routes
 // ═════════════════════════════════════════════════════════════════════════════
-router.get('/', async (req, res) => {
+router.get('/my-batches', async (req, res) => {
   try {
-    const { status } = req.query;
-    const filter = { trainerId: req.user._id };
-    if (status) filter.status = status;
-
-    const workshops = await Workshop.find(filter)
-      .populate('trainerId',   'name email profilePicture')
-      .populate('coTrainerId', 'name email')
-      .sort({ date: 1 })
+    const batches = await WorkshopBatch.find({ trainerId: req.user._id })
+      .sort({ createdAt: -1 })
+      .populate('workshopId', 'title date mode')
+      .populate('trainerId', 'name email')
       .lean();
+    const result = batches.map(b => ({ ...b, traineeCount: b.registrationIds?.length || 0 }));
+    return res.json({ success: true, batches: result });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+});
 
-    // Attach registration counts
-    const ids = workshops.map(w => w._id);
-    const regCounts = await WorkshopRegistration.aggregate([
-      { $match: { workshopId: { $in: ids } } },
-      { $group: { _id: '$workshopId', count: { $sum: 1 } } },
-    ]);
-    const regMap = {};
-    regCounts.forEach(r => { regMap[r._id.toString()] = r.count; });
-
-    const result = workshops.map(w => ({
-      ...w,
-      registrationCount: regMap[w._id.toString()] || 0,
-    }));
-
-    return res.json({ success: true, workshops: result });
+// ═════════════════════════════════════════════════════════════════════════════
+// GET /api/trainer/workshops/my-batches/:batchId
+// Single batch detail — only if trainer is assigned
+// MUST be before /:id routes
+// ═════════════════════════════════════════════════════════════════════════════
+router.get('/my-batches/:batchId', async (req, res) => {
+  try {
+    if (!isValidId(req.params.batchId)) return res.status(400).json({ success: false, message: 'Invalid batch ID.' });
+    const batch = await WorkshopBatch.findById(req.params.batchId)
+      .populate('workshopId', 'title date mode')
+      .populate('trainerId', 'name email')
+      .populate('registrationIds', 'fullName email phone whatsapp college qualification city state registrationStatus registrationDate')
+      .lean();
+    if (!batch) return res.status(404).json({ success: false, message: 'Batch not found.' });
+    if (!batch.trainerId || batch.trainerId._id.toString() !== req.user._id.toString()) {
+      return res.status(403).json({ success: false, message: 'Forbidden — you are not assigned to this batch.' });
+    }
+    return res.json({ success: true, batch });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
   }
@@ -86,7 +93,8 @@ router.get('/', async (req, res) => {
 
 // ═════════════════════════════════════════════════════════════════════════════
 // GET /api/trainer/workshops/stats
-// Dashboard stats for the trainer
+// Dashboard stats — derived from assigned batches
+// MUST be before /:id routes
 // ═════════════════════════════════════════════════════════════════════════════
 router.get('/stats', async (req, res) => {
   try {
@@ -95,34 +103,20 @@ router.get('/stats', async (req, res) => {
     today.setHours(0, 0, 0, 0);
     const tomorrow  = new Date(today); tomorrow.setDate(tomorrow.getDate() + 1);
 
-    const [total, upcoming, completed, todayWS, liveWS] = await Promise.all([
-      Workshop.countDocuments({ trainerId }),
-      Workshop.countDocuments({ trainerId, status: 'Published', date: { $gte: tomorrow } }),
-      Workshop.countDocuments({ trainerId, status: 'Completed' }),
-      Workshop.countDocuments({ trainerId, date: { $gte: today, $lt: tomorrow } }),
-      Workshop.countDocuments({ trainerId, status: 'Live' }),
-    ]);
+    // Derive stats from WorkshopBatch assignments
+    const myBatches = await WorkshopBatch.find({ trainerId })
+      .populate('workshopId', 'title date mode status')
+      .lean();
 
-    // Total participants across all trainer workshops
-    const workshopIds = (await Workshop.find({ trainerId }).select('_id').lean()).map(w => w._id);
-    const totalParticipants = await WorkshopRegistration.countDocuments({ workshopId: { $in: workshopIds } });
-
-    // Average rating
-    const ratingAgg = await WorkshopFeedback.aggregate([
-      { $match: { workshopId: { $in: workshopIds } } },
-      { $group: { _id: null, avg: { $avg: '$rating' } } },
-    ]);
-    const avgRating = ratingAgg[0]?.avg ? Number(ratingAgg[0].avg.toFixed(1)) : 0;
-
-    // Pending certificates
-    const pendingCerts = await WorkshopCertificate.countDocuments({
-      workshopId: { $in: workshopIds },
-      status: 'Eligible',
-    });
+    const total     = myBatches.length;
+    const completed = myBatches.filter(b => b.status === 'Completed').length;
+    const upcoming  = myBatches.filter(b => b.startDate && new Date(b.startDate) >= tomorrow && b.status === 'Active').length;
+    const todayWS   = myBatches.filter(b => b.startDate && new Date(b.startDate).toDateString() === today.toDateString()).length;
+    const totalParticipants = myBatches.reduce((sum, b) => sum + (b.registrationIds?.length || 0), 0);
 
     return res.json({
       success: true,
-      stats: { total, upcoming, completed, todayWS, liveWS, totalParticipants, avgRating, pendingCerts },
+      stats: { total, upcoming, completed, todayWS, liveWS: 0, totalParticipants, avgRating: 0, pendingCerts: 0 },
     });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
@@ -130,15 +124,60 @@ router.get('/stats', async (req, res) => {
 });
 
 // ═════════════════════════════════════════════════════════════════════════════
+// GET /api/trainer/workshops
+// Returns workshops derived from assigned WorkshopBatches
+// ═════════════════════════════════════════════════════════════════════════════
+router.get('/', async (req, res) => {
+  try {
+    const { status } = req.query;
+
+    // Derive workshops from assigned WorkshopBatches
+    const batchFilter = { trainerId: req.user._id };
+    if (status) batchFilter.status = status;
+
+    const myBatches = await WorkshopBatch.find(batchFilter)
+      .populate('workshopId', 'title date mode status category fee feeType maxSeats availableSeats registrationCount duration time')
+      .populate('trainerId', 'name email profilePicture')
+      .sort({ createdAt: -1 })
+      .lean();
+
+    // Build a deduplicated workshop list with batch context
+    const workshopMap = new Map();
+    for (const b of myBatches) {
+      if (!b.workshopId) continue;
+      const wid = b.workshopId._id.toString();
+      if (!workshopMap.has(wid)) {
+        workshopMap.set(wid, {
+          ...b.workshopId,
+          registrationCount: b.registrationIds?.length || 0,
+          batchId: b._id,
+          batchName: b.batchName,
+          batchStatus: b.status,
+        });
+      } else {
+        workshopMap.get(wid).registrationCount += b.registrationIds?.length || 0;
+      }
+    }
+
+    const workshops = Array.from(workshopMap.values());
+    return res.json({ success: true, workshops });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// ═════════════════════════════════════════════════════════════════════════════
 // GET /api/trainer/workshops/:id
-// Single workshop detail
+// Single workshop detail — accessible if trainer has an assigned batch for it
 // ═════════════════════════════════════════════════════════════════════════════
 router.get('/:id', async (req, res) => {
   try {
     if (!isValidId(req.params.id)) return res.status(400).json({ success: false, message: 'Invalid ID' });
-    const workshop = await Workshop.findOne({ _id: req.params.id, trainerId: req.user._id })
+    // Check trainer has a batch assigned for this workshop
+    const assignedBatch = await WorkshopBatch.findOne({ workshopId: req.params.id, trainerId: req.user._id }).lean();
+    if (!assignedBatch) return res.status(404).json({ success: false, message: 'Workshop not found' });
+    const workshop = await Workshop.findById(req.params.id)
       .populate('trainerId',   'name email profilePicture')
-      .populate('coTrainerId', 'name email')
       .lean();
     if (!workshop) return res.status(404).json({ success: false, message: 'Workshop not found' });
     return res.json({ success: true, workshop });
