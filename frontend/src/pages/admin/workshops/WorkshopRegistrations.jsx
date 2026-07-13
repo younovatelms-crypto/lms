@@ -4,6 +4,8 @@ import {
   fetchWorkshopRegistrations,
   updateWorkshopRegistration,
   deleteWorkshopRegistration,
+  createWorkshopBatch,
+  fetchWorkshopBatches,
   selectWsRegistrations,
   selectWsRegistrationsMeta,
   selectWsRegistrationsStatus,
