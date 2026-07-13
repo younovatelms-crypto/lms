@@ -23,7 +23,7 @@ const hrEvaluationSchema = new mongoose.Schema({
 const userSchema = new mongoose.Schema({
   // ── Core ──────────────────────────────────────────────────────────────────
   name:     { type: String, required: true, trim: true },
-  email:    { type: String, required: true, unique: true, lowercase: true, trim: true },
+  email:    { type: String, required: true, lowercase: true, trim: true },
   password: { type: String, required: true, minlength: 6, select: false },
   role:     { type: String, enum: ['admin', 'trainer', 'trainee', 'hr'], default: 'trainee' },
   isActive: { type: Boolean, default: true },
