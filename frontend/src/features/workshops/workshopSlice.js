@@ -200,6 +200,42 @@ export const updateWorkshopBatch = createAsyncThunk(
   }
 );
 
+export const assignTrainerToBatch = createAsyncThunk(
+  'workshops/assignTrainer',
+  async ({ batchId, trainerId }, { getState, rejectWithValue }) => {
+    try {
+      const { data } = await axios.patch(`${API}/api/workshops/batches/${batchId}/assign-trainer`, { trainerId }, authHeader(getState));
+      return data; // return full response including isReassign flag
+    } catch (err) {
+      return rejectWithValue(err.response?.data?.message || 'Failed to assign trainer');
+    }
+  }
+);
+
+export const unassignTrainerFromBatch = createAsyncThunk(
+  'workshops/unassignTrainer',
+  async (batchId, { getState, rejectWithValue }) => {
+    try {
+      const { data } = await axios.patch(`${API}/api/workshops/batches/${batchId}/unassign-trainer`, {}, authHeader(getState));
+      return data.data || data;
+    } catch (err) {
+      return rejectWithValue(err.response?.data?.message || 'Failed to unassign trainer');
+    }
+  }
+);
+
+export const fetchTrainerList = createAsyncThunk(
+  'workshops/fetchTrainerList',
+  async (_, { getState, rejectWithValue }) => {
+    try {
+      const { data } = await axios.get(`${API}/api/workshops/trainer-list`, authHeader(getState));
+      return data.data || data;
+    } catch (err) {
+      return rejectWithValue(err.response?.data?.message || 'Failed to fetch trainers');
+    }
+  }
+);
+
 // ── Slice ─────────────────────────────────────────────────────────────────────
 
 const workshopSlice = createSlice({
@@ -239,6 +275,13 @@ const workshopSlice = createSlice({
     selectedBatchStatus:   'idle',
     batchSubmitStatus:     'idle',
     batchSubmitError:      null,
+    // Trainer list (for assign modal)
+    trainerList:           [],
+    trainerListStatus:     'idle',
+    assignTrainerStatus:   'idle',
+    assignTrainerError:    null,
+    unassignTrainerStatus: 'idle',
+    unassignTrainerError:  null,
   },
   reducers: {
     clearWorkshopError(state) {
@@ -307,7 +350,28 @@ const workshopSlice = createSlice({
         const idx = s.batches.findIndex(b => b._id === a.payload._id);
         if (idx !== -1) s.batches[idx] = a.payload;
         if (s.selectedBatch?._id === a.payload._id) s.selectedBatch = a.payload;
-      });
+      })
+      // assignTrainerToBatch
+      .addCase(assignTrainerToBatch.pending,   (s) => { s.assignTrainerStatus = 'loading'; s.assignTrainerError = null; })
+      .addCase(assignTrainerToBatch.fulfilled, (s, a) => {
+        s.assignTrainerStatus = 'succeeded';
+        const batch = a.payload.data || a.payload;
+        const idx = s.batches.findIndex(b => b._id === batch._id);
+        if (idx !== -1) s.batches[idx] = batch;
+      })
+      .addCase(assignTrainerToBatch.rejected,  (s, a) => { s.assignTrainerStatus = 'failed'; s.assignTrainerError = a.payload; })
+      // unassignTrainerFromBatch
+      .addCase(unassignTrainerFromBatch.pending,   (s) => { s.unassignTrainerStatus = 'loading'; s.unassignTrainerError = null; })
+      .addCase(unassignTrainerFromBatch.fulfilled, (s, a) => {
+        s.unassignTrainerStatus = 'succeeded';
+        const idx = s.batches.findIndex(b => b._id === a.payload._id);
+        if (idx !== -1) s.batches[idx] = a.payload;
+      })
+      .addCase(unassignTrainerFromBatch.rejected,  (s, a) => { s.unassignTrainerStatus = 'failed'; s.unassignTrainerError = a.payload; })
+      // fetchTrainerList
+      .addCase(fetchTrainerList.pending,   (s) => { s.trainerListStatus = 'loading'; })
+      .addCase(fetchTrainerList.fulfilled, (s, a) => { s.trainerListStatus = 'succeeded'; s.trainerList = Array.isArray(a.payload) ? a.payload : []; })
+      .addCase(fetchTrainerList.rejected,  (s) => { s.trainerListStatus = 'failed'; });
   },
 });
 
@@ -336,5 +400,10 @@ export const selectSelectedBatch       = (s) => s.workshops.selectedBatch;
 export const selectSelectedBatchStatus = (s) => s.workshops.selectedBatchStatus;
 export const selectBatchSubmitStatus   = (s) => s.workshops.batchSubmitStatus;
 export const selectBatchSubmitError    = (s) => s.workshops.batchSubmitError;
+export const selectTrainerList         = (s) => s.workshops.trainerList;
+export const selectTrainerListStatus   = (s) => s.workshops.trainerListStatus;
+export const selectAssignTrainerStatus = (s) => s.workshops.assignTrainerStatus;
+export const selectAssignTrainerError  = (s) => s.workshops.assignTrainerError;
+export const selectUnassignTrainerStatus = (s) => s.workshops.unassignTrainerStatus;
 
 export default workshopSlice.reducer;
