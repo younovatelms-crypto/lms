@@ -73,10 +73,29 @@ export const endWorkshop = createAsyncThunk(
 
 export const fetchParticipants = createAsyncThunk(
   'trainerWorkshop/fetchParticipants',
-  async (workshopId, { getState, rejectWithValue }) => {
+  async (batchId, { getState, rejectWithValue }) => {
     try {
-      const { data } = await axios.get(`${API}/api/trainer/workshops/${workshopId}/participants`, auth(getState));
-      return { workshopId, data };
+      // Fetch participants via the batch route which populates registrationIds
+      const { data } = await axios.get(`${API}/api/trainer/workshops/my-batches/${batchId}`, auth(getState));
+      const batch = data.batch || data;
+      // Normalise registrationIds into the same shape the participants page expects
+      const participants = (batch.registrationIds || []).map(r => ({
+        _id: r._id,
+        studentId: {
+          _id:        r._id,
+          name:       r.fullName,
+          email:      r.email,
+          phone:      r.phone,
+          collegeName: r.college,
+        },
+        registrationStatus: r.registrationStatus,
+        registrationDate:   r.registrationDate,
+        workshopName:       batch.workshopId?.title,
+        batchName:          batch.batchName,
+        attendance:  null,
+        certificate: null,
+      }));
+      return { workshopId: batchId, data: { participants } };
     } catch (err) {
       return rejectWithValue(err.response?.data?.message || err.message);
     }
@@ -181,6 +200,30 @@ export const fetchWorkshopCertificates = createAsyncThunk(
   }
 );
 
+export const fetchMyBatches = createAsyncThunk(
+  'trainerWorkshop/fetchMyBatches',
+  async (_, { getState, rejectWithValue }) => {
+    try {
+      const { data } = await axios.get(`${API}/api/trainer/workshops/my-batches`, auth(getState));
+      return data.batches || [];
+    } catch (err) {
+      return rejectWithValue(err.response?.data?.message || err.message);
+    }
+  }
+);
+
+export const fetchMyBatchById = createAsyncThunk(
+  'trainerWorkshop/fetchMyBatchById',
+  async (batchId, { getState, rejectWithValue }) => {
+    try {
+      const { data } = await axios.get(`${API}/api/trainer/workshops/my-batches/${batchId}`, auth(getState));
+      return data.batch || data;
+    } catch (err) {
+      return rejectWithValue(err.response?.data?.message || err.message);
+    }
+  }
+);
+
 // ── Slice ─────────────────────────────────────────────────────────────────────
 
 const trainerWorkshopSlice = createSlice({
@@ -215,6 +258,12 @@ const trainerWorkshopSlice = createSlice({
     actionError:      null,
 
     selectedWorkshopId: null,
+
+    myBatches:          [],
+    myBatchesStatus:    'idle',
+    myBatchesError:     null,
+    selectedMyBatch:    null,
+    selectedMyBatchStatus: 'idle',
   },
 
   reducers: {
@@ -309,6 +358,15 @@ const trainerWorkshopSlice = createSlice({
         s.certificatesStatus[workshopId] = 'succeeded';
       })
       .addCase(fetchWorkshopCertificates.rejected,  (s, a) => { s.certificatesStatus[a.meta.arg] = 'failed'; });
+
+    // My Batches
+    builder
+      .addCase(fetchMyBatches.pending,   (s) => { s.myBatchesStatus = 'loading'; s.myBatchesError = null; })
+      .addCase(fetchMyBatches.fulfilled, (s, a) => { s.myBatchesStatus = 'succeeded'; s.myBatches = a.payload; })
+      .addCase(fetchMyBatches.rejected,  (s, a) => { s.myBatchesStatus = 'failed'; s.myBatchesError = a.payload; })
+      .addCase(fetchMyBatchById.pending,   (s) => { s.selectedMyBatchStatus = 'loading'; })
+      .addCase(fetchMyBatchById.fulfilled, (s, a) => { s.selectedMyBatchStatus = 'succeeded'; s.selectedMyBatch = a.payload; })
+      .addCase(fetchMyBatchById.rejected,  (s) => { s.selectedMyBatchStatus = 'failed'; });
   },
 });
 
@@ -329,5 +387,10 @@ export const selectWorkshopCertificates    = (workshopId) => s => s.trainerWorks
 export const selectWorkshopActionStatus    = s => s.trainerWorkshop.actionStatus;
 export const selectWorkshopActionError     = s => s.trainerWorkshop.actionError;
 export const selectSelectedWorkshopId      = s => s.trainerWorkshop.selectedWorkshopId;
+export const selectMyBatches               = s => s.trainerWorkshop.myBatches;
+export const selectMyBatchesStatus         = s => s.trainerWorkshop.myBatchesStatus;
+export const selectMyBatchesError          = s => s.trainerWorkshop.myBatchesError;
+export const selectSelectedMyBatch         = s => s.trainerWorkshop.selectedMyBatch;
+export const selectSelectedMyBatchStatus   = s => s.trainerWorkshop.selectedMyBatchStatus;
 
 export default trainerWorkshopSlice.reducer;

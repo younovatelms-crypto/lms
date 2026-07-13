@@ -182,8 +182,22 @@ export default function Home() {
       {/* SECTION 1 — Hero */}
       <section style={{ padding: '72px 0 20px' }}>
         <div style={{ maxWidth: 1200, margin: '0 auto', padding: '0 24px' }}>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 22, alignItems: 'center' }}>
-            <div style={{ flex: '1 1 540px' }}>
+          <style>{`
+            @media(max-width:900px){
+              .home-hero-flex{flex-direction:column!important}
+              .home-hero-text{flex:unset!important;width:100%!important}
+              .home-kpi-grid{grid-template-columns:1fr 1fr!important}
+              .home-h1{font-size:36px!important}
+              .home-section-h2{font-size:28px!important}
+            }
+            @media(max-width:560px){
+              .home-kpi-grid{grid-template-columns:1fr!important}
+              .home-h1{font-size:28px!important}
+              .home-hero-btns{flex-direction:column!important}
+            }
+          `}</style>
+          <div className="home-hero-flex" style={{ display: 'flex', flexWrap: 'wrap', gap: 22, alignItems: 'center' }}>
+            <div className="home-hero-text" style={{ flex: '1 1 540px' }}>
               <div
                 style={{
                   display: 'inline-flex',
@@ -209,7 +223,7 @@ export default function Home() {
                 </span>
               </div>
 
-              <h1 style={{ marginTop: 18, fontSize: 52, fontWeight: 1000, color: youvaTheme.colors.text, lineHeight: 1.02 }}>
+              <h1 className="home-h1" style={{ marginTop: 18, fontSize: 52, fontWeight: 1000, color: youvaTheme.colors.text, lineHeight: 1.02 }}>
                 Build Your AI Career with Practical Learning.
               </h1>
 
@@ -217,7 +231,7 @@ export default function Home() {
                 Master Artificial Intelligence through industry-ready programs, live workshops, real-world projects, expert mentorship, and career guidance.
               </p>
 
-              <div style={{ display: 'flex', gap: 12, marginTop: 22, flexWrap: 'wrap' }}>
+              <div className="home-hero-btns" style={{ display: 'flex', gap: 12, marginTop: 22, flexWrap: 'wrap' }}>
                 <PrimaryButton onClick={() => navigate('/signup')}>Sign Up</PrimaryButton>
                 <OutlineButton onClick={() => navigate('/workshops')}>Explore Workshops</OutlineButton>
                 <button
@@ -237,7 +251,7 @@ export default function Home() {
               </div>
 
               {/* Floating KPI cards */}
-              <div style={{ marginTop: 26, display: 'flex', gap: 14, flexWrap: 'wrap' }}>
+              <div className="home-kpi-grid" style={{ marginTop: 26, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 14 }}>
                 {[
                   { n: 5000, suffix: '+', label: 'Students' },
                   { n: 150, suffix: '+', label: 'AI Workshops' },
@@ -247,8 +261,6 @@ export default function Home() {
                   <div
                     key={c.label}
                     style={{
-                      flex: '1 1 220px',
-                      minWidth: 210,
                       padding: 16,
                       borderRadius: 18,
                       background: '#FFFFFF',
@@ -308,7 +320,7 @@ export default function Home() {
             YouVA OS is Younovate's AI-powered Learning Management System built to help students, professionals, colleges, and organizations learn Artificial Intelligence through structured programs and practical workshops.
           </p>
 
-          <div style={{ marginTop: 18, display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0,1fr))', gap: 14 }}>
+          <div style={{ marginTop: 18, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 14 }}>
             {[
               { t: 'Live AI Workshops', d: '90-minute instructor-led sessions with hands-on outcomes.' },
               { t: 'Learning Programs', d: 'YIEP and YBLP—structured paths with assessments and deliverables.' },
@@ -339,7 +351,7 @@ export default function Home() {
             Every section of YouVA OS revolves around these three offerings: <b>AI Programs</b> (YIEP & YBLP) and <b>AI Workshops</b>. Each unlocks the next: learning → building → certification → placement readiness.
           </p>
 
-          <div style={{ marginTop: 18, display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0,1fr))', gap: 16 }}>
+          <div style={{ marginTop: 18, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 16 }}>
             {[
               {
                 title: 'AI Workshops',

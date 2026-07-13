@@ -54,17 +54,17 @@ function WorkshopCard({ w: raw, onDetails, onRegister, compact = false }) {
       onMouseMove={handleMouseMove}
       style={{
         borderRadius: 20,
-        background: hovered ? 'rgba(255,255,255,0.07)' : 'rgba(255,255,255,0.04)',
-        border: `1px solid ${hovered ? 'rgba(37,99,235,0.4)' : 'rgba(255,255,255,0.08)'}`,
+        background: hovered ? '#F0F6FF' : '#FFFFFF',
+        border: `1px solid ${hovered ? 'rgba(37,99,235,0.35)' : '#E2E8F0'}`,
         boxShadow: hovered
-          ? '0 20px 60px rgba(0,0,0,0.5), 0 0 0 1px rgba(37,99,235,0.2), inset 0 1px 0 rgba(255,255,255,0.1)'
-          : '0 8px 32px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.04)',
+          ? '0 12px 40px rgba(37,99,235,0.12), 0 2px 8px rgba(15,23,42,0.08)'
+          : '0 2px 12px rgba(15,23,42,0.06), 0 1px 3px rgba(15,23,42,0.04)',
         padding: compact ? 16 : 20,
         transform: hovered
           ? `perspective(800px) rotateX(${tilt.y}deg) rotateY(${tilt.x}deg) translateY(-6px) scale(1.02)`
           : 'perspective(800px) rotateX(0) rotateY(0) translateY(0) scale(1)',
         transition: 'all 0.3s ease',
-        backdropFilter: 'blur(12px)',
+        backdropFilter: 'none',
         cursor: 'pointer',
         position: 'relative', overflow: 'hidden',
       }}
@@ -72,7 +72,7 @@ function WorkshopCard({ w: raw, onDetails, onRegister, compact = false }) {
       {hovered && (
         <div style={{
           position: 'absolute', inset: 0, borderRadius: 20,
-          background: 'radial-gradient(circle at 50% 0%, rgba(37,99,235,0.08), transparent 60%)',
+          background: 'radial-gradient(circle at 50% 0%, rgba(37,99,235,0.04), transparent 60%)',
           pointerEvents: 'none',
         }} />
       )}
@@ -82,22 +82,22 @@ function WorkshopCard({ w: raw, onDetails, onRegister, compact = false }) {
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
             <span style={{
               padding: '4px 10px', borderRadius: 999, fontSize: 11, fontWeight: 700,
-              background: w.isUpcoming ? 'rgba(34,197,94,0.12)' : 'rgba(100,116,139,0.15)',
-              border: `1px solid ${w.isUpcoming ? 'rgba(34,197,94,0.3)' : 'rgba(100,116,139,0.2)'}`,
-              color: w.isUpcoming ? '#4ADE80' : '#94A3B8',
+              background: w.isUpcoming ? '#DCFCE7' : '#F1F5F9',
+              border: `1px solid ${w.isUpcoming ? '#86EFAC' : '#CBD5E1'}`,
+              color: w.isUpcoming ? '#16A34A' : '#64748B',
             }}>
               {w.isUpcoming ? '● Upcoming' : '✓ Completed'}
             </span>
             <span style={{
               padding: '4px 10px', borderRadius: 999, fontSize: 11, fontWeight: 700,
-              background: w.isPaid ? 'rgba(37,99,235,0.08)' : 'rgba(6,182,212,0.12)',
-              border: `1px solid ${w.isPaid ? 'rgba(124,58,237,0.3)' : 'rgba(6,182,212,0.3)'}`,
-              color: w.isPaid ? '#A78BFA' : '#22D3EE',
+              background: w.isPaid ? '#EDE9FE' : '#CFFAFE',
+              border: `1px solid ${w.isPaid ? '#C4B5FD' : '#A5F3FC'}`,
+              color: w.isPaid ? '#7C3AED' : '#0891B2',
             }}>
               {w.isPaid ? 'Paid' : 'Free'}
             </span>
           </div>
-          <h3 style={{ fontSize: compact ? 15 : 17, fontWeight: 700, color: '#F1F5F9', lineHeight: 1.3, margin: 0 }}>
+          <h3 style={{ fontSize: compact ? 15 : 17, fontWeight: 700, color: '#0F172A', lineHeight: 1.3, margin: 0 }}>
             {w.title}
           </h3>
         </div>
@@ -111,7 +111,7 @@ function WorkshopCard({ w: raw, onDetails, onRegister, compact = false }) {
       </div>
 
       {!compact && w.description && (
-        <p style={{ marginTop: 10, color: '#94A3B8', fontSize: 13, lineHeight: 1.7, fontWeight: 500 }}>
+        <p style={{ marginTop: 10, color: '#475569', fontSize: 13, lineHeight: 1.7, fontWeight: 500 }}>
           {w.description}
         </p>
       )}
@@ -126,8 +126,8 @@ function WorkshopCard({ w: raw, onDetails, onRegister, compact = false }) {
           <span key={`${icon}-${val}`} style={{
             display: 'flex', alignItems: 'center', gap: 5,
             padding: '5px 10px', borderRadius: 8,
-            background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.06)',
-            fontSize: 12, color: '#94A3B8', fontWeight: 600,
+            background: '#F8FAFC', border: '1px solid #E2E8F0',
+            fontSize: 12, color: '#475569', fontWeight: 600,
           }}>
             {icon} {val}
           </span>
@@ -137,13 +137,13 @@ function WorkshopCard({ w: raw, onDetails, onRegister, compact = false }) {
       <div style={{ display: 'flex', gap: 10, marginTop: 16 }}>
         <button onClick={onDetails} style={{
           flex: 1, padding: '10px 14px', borderRadius: 10,
-          border: '1px solid rgba(255,255,255,0.1)',
-          background: 'rgba(255,255,255,0.04)',
-          color: '#CBD5E1', fontWeight: 600, fontSize: 13, cursor: 'pointer',
+          border: '1px solid #CBD5E1',
+          background: '#F8FAFC',
+          color: '#1E3A8A', fontWeight: 600, fontSize: 13, cursor: 'pointer',
           transition: 'all 0.2s',
         }}
-          onMouseEnter={e => { e.currentTarget.style.background = 'rgba(255,255,255,0.08)'; e.currentTarget.style.color = '#F1F5F9'; }}
-          onMouseLeave={e => { e.currentTarget.style.background = 'rgba(255,255,255,0.04)'; e.currentTarget.style.color = '#CBD5E1'; }}
+          onMouseEnter={e => { e.currentTarget.style.background = '#EFF6FF'; e.currentTarget.style.color = '#1E3A8A'; e.currentTarget.style.borderColor = '#93C5FD'; }}
+          onMouseLeave={e => { e.currentTarget.style.background = '#F8FAFC'; e.currentTarget.style.color = '#1E3A8A'; e.currentTarget.style.borderColor = '#CBD5E1'; }}
         >
           Details
         </button>
@@ -245,10 +245,13 @@ export default function WorkshopCards({ workshops, onDetails, onRegister }) {
     );
   }
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0,1fr))', gap: 16 }}>
-      {workshops.map((w) => (
-        <WorkshopCard key={w._id || w.id} w={w} onDetails={() => onDetails?.(w)} onRegister={() => onRegister?.(w)} />
-      ))}
-    </div>
+    <>
+      <style>{`@media(max-width:640px){.ws-cards-grid{grid-template-columns:1fr!important}}`}</style>
+      <div className="ws-cards-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0,1fr))', gap: 16 }}>
+        {workshops.map((w) => (
+          <WorkshopCard key={w._id || w.id} w={w} onDetails={() => onDetails?.(w)} onRegister={() => onRegister?.(w)} />
+        ))}
+      </div>
+    </>
   );
 }
