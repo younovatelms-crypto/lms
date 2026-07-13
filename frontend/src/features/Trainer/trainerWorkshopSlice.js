@@ -1,7 +1,7 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import axios from 'axios';
 
-const API = '';
+const API = process.env.REACT_APP_API_URL || 'http://localhost:8080';
 const auth = (getState) => ({
   headers: { Authorization: `Bearer ${getState().auth.token}` },
 });

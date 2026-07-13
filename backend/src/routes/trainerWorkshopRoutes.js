@@ -56,11 +56,14 @@ const isValidId = (id) => mongoose.Types.ObjectId.isValid(id);
 // ═════════════════════════════════════════════════════════════════════════════
 router.get('/my-batches', async (req, res) => {
   try {
-    const batches = await WorkshopBatch.find({ trainerId: req.user._id })
+    const trainerId = req.user._id;
+    console.log(`[my-batches] querying trainerId=${trainerId}`);
+    const batches = await WorkshopBatch.find({ trainerId })
       .sort({ createdAt: -1 })
       .populate('workshopId', 'title date mode')
       .populate('trainerId', 'name email')
       .lean();
+    console.log(`[my-batches] found ${batches.length} batches for trainerId=${trainerId}`);
     const result = batches.map(b => ({ ...b, traineeCount: b.registrationIds?.length || 0 }));
     return res.json({ success: true, batches: result });
   } catch (err) {
