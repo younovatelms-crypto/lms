@@ -259,11 +259,12 @@ router.patch('/batches/:batchId/assign-trainer', protect, authorize('admin'), as
 
     const batch = await WorkshopBatch.findByIdAndUpdate(
       req.params.batchId,
-      { $set: { trainerId, trainer: trainer.name } },
-      { new: true, runValidators: true }
+      { $set: { trainerId: new mongoose.Types.ObjectId(trainerId), trainer: trainer.name } },
+      { new: true, runValidators: false }
     ).populate('workshopId', 'title date mode').populate('trainerId', 'name email');
 
     if (!batch) return res.status(404).json({ success: false, message: 'Batch not found.' });
+    console.log(`[assign-trainer] batchId=${req.params.batchId} trainerId=${batch.trainerId?._id} trainer=${batch.trainer}`);
     return res.json({ success: true, isReassign, data: batch });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
