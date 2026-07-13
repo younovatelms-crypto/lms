@@ -51,7 +51,7 @@ export default function SectionShell({
         transition: 'opacity 0.7s ease, transform 0.7s ease',
       }}
     >
-      <div style={{ maxWidth, margin: '0 auto', padding: '0 24px' }}>{children}</div>
+      <div style={{ maxWidth, margin: '0 auto', padding: '0 16px' }}>{children}</div>
     </section>
   );
 }
