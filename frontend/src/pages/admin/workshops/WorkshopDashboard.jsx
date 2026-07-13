@@ -106,7 +106,7 @@ export default function WorkshopDashboard() {
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
             {[
               { label: 'Create Workshop',    icon: 'plus',           action: () => navigate('/admin/workshops/management') },
-              { label: 'View Registrations', icon: 'clipboard-list', action: () => navigate('/admin/workshops/management') },
+              { label: 'View Registrations', icon: 'clipboard-list', action: () => navigate('/admin/workshops/registrations') },
               { label: 'Workshop Reports',   icon: 'file-analytics', action: () => navigate('/admin/workshops/reports') },
             ].map(btn => (
               <button key={btn.label} onClick={btn.action} style={{

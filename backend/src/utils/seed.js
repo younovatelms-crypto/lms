@@ -17,10 +17,11 @@ const seed = async () => {
   );
 
   const accounts = [
-    { name: 'Admin Demo',   email: 'admin@younovate.in',   password: 'Admin@1234',   role: 'admin'   },
-    { name: 'Trainer Demo', email: 'trainer@younovate.in', password: 'Trainer@1234', role: 'trainer', batchId: batch._id },
-    { name: 'Trainee Demo', email: 'trainee@younovate.in', password: 'Trainee@1234', role: 'trainee', batchId: batch._id, enrolledAt: new Date() },
-    { name: 'HR Demo',      email: 'hr@younovate.in',      password: 'Hr@12345678',  role: 'hr'      },
+    { name: 'Admin Demo',      email: 'admin@younovate.in',    password: 'Admin@1234',    role: 'admin'   },
+    { name: 'Trainer Demo',    email: 'trainer@younovate.in',  password: 'Trainer@1234',  role: 'trainer', batchId: batch._id },
+    { name: 'Trainer B Demo',  email: 'trainerb@younovate.in', password: 'TrainerB@1234', role: 'trainer' },
+    { name: 'Trainee Demo',    email: 'trainee@younovate.in',  password: 'Trainee@1234',  role: 'trainee', batchId: batch._id, enrolledAt: new Date() },
+    { name: 'HR Demo',         email: 'hr@younovate.in',       password: 'Hr@12345678',   role: 'hr'      },
   ];
 
   for (const acc of accounts) {

@@ -72,7 +72,7 @@ export default function Workshops() {
             alignItems: 'center',
           }}
         >
-          <div style={{ flex: '1 1 320px' }}>
+          <div style={{ flex: '1 1 240px', minWidth: 0 }}>
             <label style={pageCommonStyles.hSectionEyebrow}>Search</label>
             <input
               value={q}

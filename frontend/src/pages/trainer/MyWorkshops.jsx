@@ -43,7 +43,9 @@ export default function MyWorkshops() {
   const liveWS     = workshops.filter(w => w.status === 'Live');
 
   const goToWorkshop = (w, tab) => {
-    dispatch(setSelectedWorkshop(w._id));
+    // For participants/attendance we need the batchId, not the workshopId
+    const idForTab = (tab === 'participants') ? (w.batchId || w._id) : w._id;
+    dispatch(setSelectedWorkshop(idForTab));
     navigate(`/trainer/workshops/${tab}`);
   };
 
