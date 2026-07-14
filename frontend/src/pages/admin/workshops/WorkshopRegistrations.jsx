@@ -118,8 +118,62 @@ export default function WorkshopRegistrationsAdmin() {
     endTime: '',
     mode: 'Online',
     capacity: '',
+    batchStatus: 'Draft',
     notes: '',
   });
+
+  const validateHHmm = (val, label) => {
+    if (val === '' || val === null || val === undefined) return null; // optional
+    if (typeof val !== 'string' || !/^([01]\d|2[0-3]):([0-5]\d)$/.test(val.trim())) {
+      return `Invalid ${label}. Use HH:mm format (e.g. 09:00, 14:30).`;
+    }
+    return null;
+  };
+
+  const parseHHmmMinutes = (val) => {
+    const [h, m] = val.split(':').map(Number);
+    return h * 60 + m;
+  };
+
+  const validateBatchPayload = () => {
+    if (!form.batchName?.trim()) return 'Batch name is required.';
+    if (!form.batchCode?.trim()) return 'Batch code is required.';
+    if (!form.startDate) return 'Start date is required.';
+    if (!selectedApprovedRegs.length) return 'Select at least one trainee.';
+
+    // Dates
+    if (form.endDate) {
+      const sd = new Date(form.startDate);
+      const ed = new Date(form.endDate);
+      if (!Number.isFinite(sd.getTime()) || !Number.isFinite(ed.getTime())) return 'Invalid date.';
+      if (ed < sd) return 'End date cannot be before start date.';
+    }
+
+    // Times (strict HH:mm)
+    const stErr = validateHHmm(form.startTime, 'start time');
+    if (stErr) return stErr;
+    const etErr = validateHHmm(form.endTime, 'end time');
+    if (etErr) return etErr;
+
+    if (form.startTime && form.endTime) {
+      if (parseHHmmMinutes(form.endTime) <= parseHHmmMinutes(form.startTime)) {
+        return 'End time must be later than start time.';
+      }
+    }
+
+    // Capacity: positive whole number only
+    if (form.capacity !== '' && form.capacity !== null && form.capacity !== undefined) {
+      const cap = Number(form.capacity);
+      if (!Number.isInteger(cap) || cap <= 0) {
+        return 'Maximum seats must be a positive whole number.';
+      }
+    }
+
+    return null;
+  };
+
+
+
 
   const openCreate = () => {
     const workshopId = workshopIdFromSelection;
@@ -152,6 +206,7 @@ export default function WorkshopRegistrationsAdmin() {
       endTime: '',
       mode: 'Online',
       capacity: '',
+      batchStatus: 'Draft',
       notes: '',
     });
   };
@@ -160,8 +215,14 @@ export default function WorkshopRegistrationsAdmin() {
     if (createBusy) return;
     if (!selectedIds.length) return;
 
+    const validationErr = validateBatchPayload();
+    if (validationErr) {
+      alert(validationErr);
+      return;
+    }
 
     const workshopId = workshopIdFromSelection;
+
     if (!workshopId) {
       alert('Selected trainees must belong to a workshop.');
       return;
@@ -186,21 +247,23 @@ export default function WorkshopRegistrationsAdmin() {
       startTime: form.startTime || '',
       endTime: form.endTime || '',
       mode: form.mode || 'Online',
+      // backend requires positive whole number capacity
       capacity: form.capacity === '' ? undefined : Number(form.capacity),
-      status: 'Active',
+
+      status: form.batchStatus || 'Draft',
       notes: form.notes || '',
     };
 
     setCreateBusy(true);
     try {
-      await dispatch(createWorkshopBatch(payload)).unwrap?.();
+      await dispatch(createWorkshopBatch(payload)).unwrap();
       dispatch(fetchWorkshopBatches({ page: 1, limit: 50 }));
-
       resetCreate();
       setSelectedIds([]);
       alert('Batch created successfully.');
     } catch (err) {
-      alert(err || 'Failed to create batch');
+      const msg = typeof err === 'string' ? err : (err?.message || 'Failed to create batch.');
+      alert(msg);
     } finally {
       setCreateBusy(false);
     }
@@ -335,16 +398,16 @@ export default function WorkshopRegistrationsAdmin() {
       {/* Create Batch Modal */}
       {createOpen && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: 16 }} onClick={() => { if (!createBusy) resetCreate(); }}>
-          <div style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 820, boxShadow: '0 20px 60px rgba(15,23,42,0.3)', overflow: 'hidden' }} onClick={e => e.stopPropagation()}>
-            <div style={{ padding: '18px 20px', borderBottom: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 820, maxHeight: '92vh', display: 'flex', flexDirection: 'column', boxShadow: '0 20px 60px rgba(15,23,42,0.3)' }} onClick={e => e.stopPropagation()}>
+            <div style={{ padding: '18px 20px', borderBottom: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0 }}>
               <div>
                 <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: '#0F172A' }}>Create Workshop Batch</h3>
                 <div style={{ marginTop: 4, fontSize: 12.5, fontWeight: 800, color: '#64748B' }}>Selected Trainees: {approvedSelectedCount}</div>
               </div>
-              <button onClick={() => resetCreate()} style={{ background: 'none', border: 'none', fontSize: 20, cursor: 'pointer', color: '#64748B' }}>×</button>
+              <button onClick={() => resetCreate()} style={{ background: 'none', border: 'none', fontSize: 20, cursor: 'pointer', color: '#64748B', flexShrink: 0 }}>×</button>
             </div>
 
-            <div style={{ padding: 20 }}>
+            <div style={{ padding: 20, overflowY: 'auto', flex: 1 }}>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                 <div>
                   <div style={{ fontSize: 11, fontWeight: 800, color: '#94A3B8', textTransform: 'uppercase', marginBottom: 4 }}>Batch Name *</div>
@@ -375,11 +438,11 @@ export default function WorkshopRegistrationsAdmin() {
 
                 <div>
                   <div style={{ fontSize: 11, fontWeight: 800, color: '#94A3B8', textTransform: 'uppercase', marginBottom: 4 }}>Start Time</div>
-                  <input style={S.input} value={form.startTime} onChange={e => setForm(f => ({ ...f, startTime: e.target.value }))} placeholder="e.g. 10:00" />
+                  <input style={S.input} type="time" value={form.startTime} onChange={e => setForm(f => ({ ...f, startTime: e.target.value }))} />
                 </div>
                 <div>
                   <div style={{ fontSize: 11, fontWeight: 800, color: '#94A3B8', textTransform: 'uppercase', marginBottom: 4 }}>End Time</div>
-                  <input style={S.input} value={form.endTime} onChange={e => setForm(f => ({ ...f, endTime: e.target.value }))} placeholder="e.g. 12:00" />
+                  <input style={S.input} type="time" value={form.endTime} onChange={e => setForm(f => ({ ...f, endTime: e.target.value }))} />
                 </div>
 
                 <div>
@@ -392,7 +455,34 @@ export default function WorkshopRegistrationsAdmin() {
                 </div>
                 <div>
                   <div style={{ fontSize: 11, fontWeight: 800, color: '#94A3B8', textTransform: 'uppercase', marginBottom: 4 }}>Capacity *</div>
-                  <input style={S.input} type="number" min={1} value={form.capacity} onChange={e => setForm(f => ({ ...f, capacity: e.target.value }))} placeholder="e.g. 30" />
+                  <input
+                    style={S.input}
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    type="text"
+                    value={form.capacity}
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      // Allow empty; otherwise only whole positive digits
+                      if (next === '') {
+                        setForm(f => ({ ...f, capacity: '' }));
+                        return;
+                      }
+                      if (!/^\d+$/.test(next)) return;
+                      // prevent 0
+                      if (Number(next) <= 0) return;
+                      setForm(f => ({ ...f, capacity: next }));
+                    }}
+                    placeholder="e.g. 30"
+                  />
+
+                </div>
+
+                <div>
+                  <div style={{ fontSize: 11, fontWeight: 800, color: '#94A3B8', textTransform: 'uppercase', marginBottom: 4 }}>Status</div>
+                  <select style={S.input} value={form.batchStatus} onChange={e => setForm(f => ({ ...f, batchStatus: e.target.value }))}>
+                    {['Draft','Scheduled','Active','Completed','Cancelled','Archived'].map(s => <option key={s} value={s}>{s}</option>)}
+                  </select>
                 </div>
 
                 <div style={{ gridColumn: '1 / -1' }}>
@@ -413,7 +503,7 @@ export default function WorkshopRegistrationsAdmin() {
               </div>
             </div>
 
-            <div style={{ padding: '14px 20px', borderTop: '1px solid #E2E8F0', display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+            <div style={{ padding: '14px 20px', borderTop: '1px solid #E2E8F0', display: 'flex', justifyContent: 'flex-end', gap: 10, flexShrink: 0, flexWrap: 'wrap' }}>
               <button style={S.btnGhost} onClick={() => resetCreate()} disabled={createBusy}>Cancel</button>
               <button style={{ ...S.btnPri, background: '#1E3A5F', opacity: createBusy ? 0.7 : 1 }} onClick={handleCreateBatch} disabled={createBusy}>
                 {createBusy ? 'Creating...' : 'Create Batch'}

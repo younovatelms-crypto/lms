@@ -55,15 +55,13 @@ export default function WorkshopParticipants() {
   useEffect(() => {
     if (activeBatchId) {
       dispatch(fetchParticipants(activeBatchId));
-      if (!selectedId) dispatch(setSelectedWorkshop(activeBatchId));
     }
   }, [activeBatchId, dispatch]);
 
-  const handleSelect = (id) => {
-    dispatch(setSelectedWorkshop(id));
-    // id here is workshopId from the selector; find batchId
-    const w = workshops.find(ws => ws._id === id);
-    const bid = w?.batchId || id;
+  const handleSelect = (workshopId) => {
+    dispatch(setSelectedWorkshop(workshopId));
+    const w = workshops.find(ws => ws._id === workshopId);
+    const bid = w?.batchId || workshopId;
     dispatch(fetchParticipants(bid));
   };
 
