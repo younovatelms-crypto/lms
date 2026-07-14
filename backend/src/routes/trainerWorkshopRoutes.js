@@ -70,32 +70,9 @@ router.get('/my-batches', async (req, res) => {
 });
 
 // ═════════════════════════════════════════════════════════════════════════════
-// GET /api/trainer/workshops/my-batches/:batchId
-// Single batch detail — only if trainer is assigned
-// MUST be before /:id routes
-// ═════════════════════════════════════════════════════════════════════════════
-router.get('/my-batches/:batchId', async (req, res) => {
-  try {
-    if (!isValidId(req.params.batchId)) return res.status(400).json({ success: false, message: 'Invalid batch ID.' });
-    const batch = await WorkshopBatch.findById(req.params.batchId)
-      .populate('workshopId', 'title date mode')
-      .populate('trainerId', 'name email')
-      .populate('registrationIds', 'fullName email phone whatsapp college qualification city state registrationStatus registrationDate')
-      .lean();
-    if (!batch) return res.status(404).json({ success: false, message: 'Batch not found.' });
-    if (!batch.trainerId || batch.trainerId._id.toString() !== req.user._id.toString()) {
-      return res.status(403).json({ success: false, message: 'Forbidden — you are not assigned to this batch.' });
-    }
-    return res.json({ success: true, batch });
-  } catch (err) {
-    return res.status(500).json({ success: false, message: err.message });
-  }
-});
-
-// ═════════════════════════════════════════════════════════════════════════════
 // GET /api/trainer/workshops/my-batches/:batchId/participants
 // Batch participants via WorkshopPublicRegistration (populated registrationIds)
-// MUST be before /:id routes
+// MUST be before /my-batches/:batchId to avoid param collision
 // ═════════════════════════════════════════════════════════════════════════════
 router.get('/my-batches/:batchId/participants', async (req, res) => {
   try {
@@ -120,9 +97,28 @@ router.get('/my-batches/:batchId/participants', async (req, res) => {
   }
 });
 
-// Dashboard stats — derived from assigned batches
-// MUST be before /:id routes
 // ═════════════════════════════════════════════════════════════════════════════
+// GET /api/trainer/workshops/my-batches/:batchId
+// Single batch detail — only if trainer is assigned
+// MUST be after /my-batches/:batchId/participants
+// ═════════════════════════════════════════════════════════════════════════════
+router.get('/my-batches/:batchId', async (req, res) => {
+  try {
+    if (!isValidId(req.params.batchId)) return res.status(400).json({ success: false, message: 'Invalid batch ID.' });
+    const batch = await WorkshopBatch.findById(req.params.batchId)
+      .populate('workshopId', 'title date mode')
+      .populate('trainerId', 'name email')
+      .populate('registrationIds', 'fullName email phone whatsapp college qualification city state registrationStatus registrationDate')
+      .lean();
+    if (!batch) return res.status(404).json({ success: false, message: 'Batch not found.' });
+    if (!batch.trainerId || batch.trainerId._id.toString() !== req.user._id.toString()) {
+      return res.status(403).json({ success: false, message: 'Forbidden — you are not assigned to this batch.' });
+    }
+    return res.json({ success: true, batch });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+});
 router.get('/stats', async (req, res) => {
   try {
     const trainerId = req.user._id;
