@@ -24,10 +24,24 @@ function fmtDate(d) {
   catch { return '—'; }
 }
 
+const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
+function fmtTime(s) {
+  if (!s) return '—';
+  const str = String(s).trim();
+  return TIME_RE.test(str) ? str : '—';
+}
+
 function StatusPill({ status }) {
-  const cfg = { Active: ['#DBEAFE', '#1E40AF'], Completed: ['#D1FAE5', '#065F46'], Cancelled: ['#F1F5F9', '#475569'] };
-  const [bg, fg] = cfg[status] || ['#DBEAFE', '#1E40AF'];
-  return <span style={{ background: bg, color: fg, padding: '3px 10px', borderRadius: 999, fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap' }}>{status}</span>;
+  const cfg = {
+    Draft:     ['#F1F5F9', '#475569'],
+    Scheduled: ['#FEF9C3', '#92400E'],
+    Active:    ['#DBEAFE', '#1E40AF'],
+    Completed: ['#D1FAE5', '#065F46'],
+    Cancelled: ['#FEE2E2', '#991B1B'],
+    Archived:  ['#F3F4F6', '#6B7280'],
+  };
+  const [bg, fg] = cfg[status] || ['#F1F5F9', '#475569'];
+  return <span style={{ background: bg, color: fg, padding: '3px 10px', borderRadius: 999, fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap' }}>{status || '—'}</span>;
 }
 
 function RegStatusPill({ status }) {
@@ -106,20 +120,21 @@ export default function TrainerBatches() {
       {/* View Batch Modal */}
       {viewId && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: 16 }} onClick={() => setViewId(null)}>
-          <div style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 980, maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 20px 60px rgba(15,23,42,0.3)' }} onClick={e => e.stopPropagation()}>
-            <div style={{ padding: '18px 20px', borderBottom: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', position: 'sticky', top: 0, background: '#fff', zIndex: 1 }}>
+          <div style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 980, maxHeight: '92vh', display: 'flex', flexDirection: 'column', boxShadow: '0 20px 60px rgba(15,23,42,0.3)' }} onClick={e => e.stopPropagation()}>
+            <div style={{ padding: '18px 20px', borderBottom: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0 }}>
               <div>
                 <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: '#0F172A' }}>Batch Details</h3>
                 <div style={{ marginTop: 4, fontSize: 12.5, color: '#64748B', fontWeight: 700 }}>{selectedBatch?.batchName || ''}</div>
               </div>
-              <button onClick={() => setViewId(null)} style={{ background: 'none', border: 'none', fontSize: 20, cursor: 'pointer', color: '#64748B' }}>×</button>
+              <button onClick={() => setViewId(null)} style={{ background: 'none', border: 'none', fontSize: 20, cursor: 'pointer', color: '#64748B', flexShrink: 0 }}>×</button>
             </div>
+            <div style={{ overflowY: 'auto', flex: 1 }}>
 
             {selectedStatus === 'loading' ? (
               <div style={{ padding: 40, textAlign: 'center', color: '#94A3B8' }}>Loading...</div>
             ) : selectedBatch && (
               <>
-                <div style={{ padding: 20, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+                <div style={{ padding: 20, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 14 }}>
                   {[
                     ['Batch Name',  selectedBatch.batchName],
                     ['Batch Code',  selectedBatch.batchCode],
@@ -127,16 +142,19 @@ export default function TrainerBatches() {
                     ['Mode',        selectedBatch.mode],
                     ['Start Date',  fmtDate(selectedBatch.startDate)],
                     ['End Date',    selectedBatch.endDate ? fmtDate(selectedBatch.endDate) : '—'],
-                    ['Start Time',  selectedBatch.startTime || '—'],
-                    ['End Time',    selectedBatch.endTime || '—'],
+                    ['Start Time',  fmtTime(selectedBatch.startTime)],
+                    ['End Time',    fmtTime(selectedBatch.endTime)],
                     ['Capacity',    selectedBatch.capacity ?? '—'],
-                    ['Status',      selectedBatch.status],
                   ].map(([label, value]) => (
                     <div key={label}>
                       <div style={{ fontSize: 11, fontWeight: 800, color: '#94A3B8', textTransform: 'uppercase', marginBottom: 4 }}>{label}</div>
                       <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A' }}>{value}</div>
                     </div>
                   ))}
+                  <div>
+                    <div style={{ fontSize: 11, fontWeight: 800, color: '#94A3B8', textTransform: 'uppercase', marginBottom: 4 }}>Status</div>
+                    <div style={{ marginTop: 6 }}><StatusPill status={selectedBatch.status} /></div>
+                  </div>
                   {selectedBatch.notes && (
                     <div style={{ gridColumn: '1 / -1' }}>
                       <div style={{ fontSize: 11, fontWeight: 800, color: '#94A3B8', textTransform: 'uppercase', marginBottom: 4 }}>Notes</div>
@@ -178,6 +196,7 @@ export default function TrainerBatches() {
                 </div>
               </>
             )}
+            </div>
           </div>
         </div>
       )}
