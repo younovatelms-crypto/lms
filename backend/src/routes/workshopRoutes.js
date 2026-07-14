@@ -41,27 +41,117 @@ router.get('/', async (req, res) => {
   }
 });
 
+// ── Registration validation helpers ─────────────────────────────────────────
+const REG_PHONE_RE = /^[6-9]\d{9}$/;
+const REG_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const REG_NAME_RE  = /^[A-Za-z][A-Za-z\s'\-]{1,99}$/;
+const REG_ONLY_SYMBOLS_RE = /^[^A-Za-z0-9]+$/;
+
+function validateRegUrl(val, hostname) {
+  if (!val || !val.trim()) return null;
+  try {
+    const raw = val.trim();
+    const url = new URL(raw.startsWith('http') ? raw : `https://${raw}`);
+    if (url.hostname !== hostname && url.hostname !== `www.${hostname}`) {
+      return `Invalid URL. Expected domain: ${hostname}`;
+    }
+    return null;
+  } catch {
+    return `Invalid URL. Expected domain: ${hostname}`;
+  }
+}
+
 // POST /api/workshops/register — public registration (MUST be before /:id)
 router.post('/register', async (req, res) => {
   try {
-    const { workshopId, fullName, email, phone, whatsapp, college, qualification, city, state, experience, linkedin, github } = req.body;
+    const {
+      workshopId, fullName, email, phone, whatsapp,
+      college, qualification, city, state,
+      experience, linkedin, github,
+    } = req.body;
 
-    if (!workshopId || !fullName || !email || !phone)
-      return res.status(400).json({ success: false, message: 'workshopId, fullName, email, and phone are required' });
+    // ── Required field presence ───────────────────────────────────────────────
+    if (!workshopId) return res.status(400).json({ success: false, message: 'workshopId is required.' });
+    if (!isValidId(workshopId)) return res.status(400).json({ success: false, message: 'Invalid workshop ID.' });
 
-    if (!isValidId(workshopId))
-      return res.status(400).json({ success: false, message: 'Invalid workshop ID' });
+    // ── Full Name ─────────────────────────────────────────────────────────────
+    const cleanName = (fullName || '').trim().replace(/\s+/g, ' ');
+    if (!cleanName) return res.status(400).json({ success: false, message: 'Please enter a valid full name.' });
+    if (cleanName.length < 2 || cleanName.length > 100)
+      return res.status(400).json({ success: false, message: 'Please enter a valid full name.' });
+    if (!REG_NAME_RE.test(cleanName))
+      return res.status(400).json({ success: false, message: 'Please enter a valid full name.' });
 
-    const normalEmail = email.toLowerCase().trim();
+    // ── Email ─────────────────────────────────────────────────────────────────
+    const normalEmail = (email || '').trim().toLowerCase();
+    if (!normalEmail) return res.status(400).json({ success: false, message: 'Please enter a valid email address.' });
+    if (normalEmail.length > 254 || !REG_EMAIL_RE.test(normalEmail))
+      return res.status(400).json({ success: false, message: 'Please enter a valid email address.' });
 
+    // ── Phone ─────────────────────────────────────────────────────────────────
+    const cleanPhone = (phone || '').replace(/\D/g, '');
+    if (!cleanPhone || cleanPhone.length !== 10 || !REG_PHONE_RE.test(cleanPhone))
+      return res.status(400).json({ success: false, message: 'Enter a valid 10-digit Indian mobile number.' });
+
+    // ── WhatsApp (optional) ───────────────────────────────────────────────────
+    let cleanWhatsApp = (whatsapp || '').replace(/\D/g, '');
+    if (cleanWhatsApp) {
+      if (cleanWhatsApp.length !== 10 || !REG_PHONE_RE.test(cleanWhatsApp))
+        return res.status(400).json({ success: false, message: 'Enter a valid 10-digit WhatsApp number.' });
+    } else {
+      cleanWhatsApp = cleanPhone;
+    }
+
+    // ── College (optional) ────────────────────────────────────────────────────
+    const cleanCollege = (college || '').trim();
+    if (cleanCollege) {
+      if (cleanCollege.length > 150)
+        return res.status(400).json({ success: false, message: 'Institution name must be 150 characters or fewer.' });
+      if (REG_ONLY_SYMBOLS_RE.test(cleanCollege))
+        return res.status(400).json({ success: false, message: 'Please enter a valid institution name.' });
+    }
+
+    // ── Qualification (optional) ──────────────────────────────────────────────
+    const cleanQual = (qualification || '').trim();
+    if (cleanQual) {
+      if (cleanQual.length > 100)
+        return res.status(400).json({ success: false, message: 'Qualification must be 100 characters or fewer.' });
+      if (REG_ONLY_SYMBOLS_RE.test(cleanQual))
+        return res.status(400).json({ success: false, message: 'Please enter a valid qualification.' });
+    }
+
+    // ── State (required) ──────────────────────────────────────────────────────
+    const cleanState = (state || '').trim();
+    if (!cleanState) return res.status(400).json({ success: false, message: 'Please select a state.' });
+
+    // ── City (required) ───────────────────────────────────────────────────────
+    const cleanCity = (city || '').trim();
+    if (!cleanCity) return res.status(400).json({ success: false, message: 'Please select a city.' });
+
+    // ── Experience (optional) ─────────────────────────────────────────────────
+    const cleanExp = (experience || '').trim().replace(/\s+/g, ' ');
+    if (cleanExp) {
+      if (cleanExp.length > 150)
+        return res.status(400).json({ success: false, message: 'Experience must be 150 characters or fewer.' });
+      if (REG_ONLY_SYMBOLS_RE.test(cleanExp))
+        return res.status(400).json({ success: false, message: 'Please enter a valid experience description.' });
+    }
+
+    // ── LinkedIn (optional) ───────────────────────────────────────────────────
+    const linkedinErr = validateRegUrl(linkedin, 'linkedin.com');
+    if (linkedinErr) return res.status(400).json({ success: false, message: 'Please enter a valid LinkedIn profile URL.' });
+
+    // ── GitHub (optional) ─────────────────────────────────────────────────────
+    const githubErr = validateRegUrl(github, 'github.com');
+    if (githubErr) return res.status(400).json({ success: false, message: 'Please enter a valid GitHub profile URL.' });
+
+    // ── Workshop existence + open check ──────────────────────────────────────
     const workshop = await Workshop.findById(workshopId);
-    if (!workshop)
-      return res.status(404).json({ success: false, message: 'Workshop not found' });
-
+    if (!workshop) return res.status(404).json({ success: false, message: 'Workshop not found.' });
     if (!workshop.registrationOpen)
-      return res.status(400).json({ success: false, message: 'Registration is closed for this workshop' });
+      return res.status(400).json({ success: false, message: 'Registration is closed for this workshop.' });
 
-    // Live count of non-cancelled registrations to enforce capacity
+    // ── Capacity check ────────────────────────────────────────────────────────
     const activeRegCount = await WorkshopPublicRegistration.countDocuments({
       workshopId,
       registrationStatus: { $nin: ['Cancelled', 'Rejected'] },
@@ -69,30 +159,31 @@ router.post('/register', async (req, res) => {
     if (workshop.maxSeats > 0 && activeRegCount >= workshop.maxSeats)
       return res.status(400).json({ success: false, message: 'Workshop Full. No seats available.' });
 
-    // Duplicate check — normalise email
+    // ── Duplicate check (case-insensitive via normalised email) ───────────────
     const existing = await WorkshopPublicRegistration.findOne({ workshopId, email: normalEmail });
     if (existing)
       return res.status(409).json({ success: false, message: 'Already registered for this workshop.' });
 
+    // ── Create registration ───────────────────────────────────────────────────
     const registration = await WorkshopPublicRegistration.create({
       workshopId,
       workshopName:       workshop.title,
-      fullName:           fullName.trim(),
+      fullName:           cleanName,
       email:              normalEmail,
-      phone:              phone.trim(),
-      whatsapp:           (whatsapp || phone).trim(),
-      college:            college       || '',
-      qualification:      qualification || '',
-      city:               city          || '',
-      state:              state         || '',
-      experience:         experience    || '',
-      linkedin:           linkedin      || '',
-      github:             github        || '',
+      phone:              cleanPhone,
+      whatsapp:           cleanWhatsApp,
+      college:            cleanCollege,
+      qualification:      cleanQual,
+      city:               cleanCity,
+      state:              cleanState,
+      experience:         cleanExp,
+      linkedin:           (linkedin || '').trim(),
+      github:             (github   || '').trim(),
       registrationStatus: 'Registered',
       registrationDate:   new Date(),
     });
 
-    // Recalculate availableSeats from live count
+    // ── Update seat counts ────────────────────────────────────────────────────
     const newCount = activeRegCount + 1;
     await Workshop.findByIdAndUpdate(workshopId, {
       registrationCount: newCount,
