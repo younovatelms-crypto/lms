@@ -75,27 +75,8 @@ export const fetchParticipants = createAsyncThunk(
   'trainerWorkshop/fetchParticipants',
   async (batchId, { getState, rejectWithValue }) => {
     try {
-      // Fetch participants via the batch route which populates registrationIds
-      const { data } = await axios.get(`${API}/api/trainer/workshops/my-batches/${batchId}`, auth(getState));
-      const batch = data.batch || data;
-      // Normalise registrationIds into the same shape the participants page expects
-      const participants = (batch.registrationIds || []).map(r => ({
-        _id: r._id,
-        studentId: {
-          _id:        r._id,
-          name:       r.fullName,
-          email:      r.email,
-          phone:      r.phone,
-          collegeName: r.college,
-        },
-        registrationStatus: r.registrationStatus,
-        registrationDate:   r.registrationDate,
-        workshopName:       batch.workshopId?.title,
-        batchName:          batch.batchName,
-        attendance:  null,
-        certificate: null,
-      }));
-      return { workshopId: batchId, data: { participants } };
+      const { data } = await axios.get(`${API}/api/trainer/workshops/my-batches/${batchId}/participants`, auth(getState));
+      return { workshopId: batchId, data };
     } catch (err) {
       return rejectWithValue(err.response?.data?.message || err.message);
     }

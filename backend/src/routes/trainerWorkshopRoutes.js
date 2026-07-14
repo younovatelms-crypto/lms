@@ -22,6 +22,7 @@ const {
   WorkshopResource,
   WorkshopFeedback,
   WorkshopCertificate,
+  WorkshopPublicRegistration,
 } = require('../models/WorkshopModels');
 const User = require('../models/User');
 const { protect, authorize } = require('../middleware/auth');
@@ -92,7 +93,33 @@ router.get('/my-batches/:batchId', async (req, res) => {
 });
 
 // ═════════════════════════════════════════════════════════════════════════════
-// GET /api/trainer/workshops/stats
+// GET /api/trainer/workshops/my-batches/:batchId/participants
+// Batch participants via WorkshopPublicRegistration (populated registrationIds)
+// MUST be before /:id routes
+// ═════════════════════════════════════════════════════════════════════════════
+router.get('/my-batches/:batchId/participants', async (req, res) => {
+  try {
+    if (!isValidId(req.params.batchId)) return res.status(400).json({ success: false, message: 'Invalid batch ID.' });
+    const batch = await WorkshopBatch.findById(req.params.batchId)
+      .populate('registrationIds', 'fullName email phone whatsapp college qualification city state registrationStatus registrationDate')
+      .lean();
+    if (!batch) return res.status(404).json({ success: false, message: 'Batch not found.' });
+    if (!batch.trainerId || batch.trainerId.toString() !== req.user._id.toString()) {
+      return res.status(403).json({ success: false, message: 'Forbidden — you are not assigned to this batch.' });
+    }
+    const participants = (batch.registrationIds || []).map(r => ({
+      _id: r._id,
+      studentId: { _id: r._id, name: r.fullName, email: r.email, phone: r.phone, collegeName: r.college },
+      registrationStatus: r.registrationStatus,
+      registrationDate: r.registrationDate,
+      batchName: batch.batchName,
+    }));
+    return res.json({ success: true, participants });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+});
+
 // Dashboard stats — derived from assigned batches
 // MUST be before /:id routes
 // ═════════════════════════════════════════════════════════════════════════════
