@@ -52,6 +52,8 @@ router.post('/register', async (req, res) => {
     if (!isValidId(workshopId))
       return res.status(400).json({ success: false, message: 'Invalid workshop ID' });
 
+    const normalEmail = email.toLowerCase().trim();
+
     const workshop = await Workshop.findById(workshopId);
     if (!workshop)
       return res.status(404).json({ success: false, message: 'Workshop not found' });
@@ -59,18 +61,24 @@ router.post('/register', async (req, res) => {
     if (!workshop.registrationOpen)
       return res.status(400).json({ success: false, message: 'Registration is closed for this workshop' });
 
-    if (workshop.availableSeats <= 0)
-      return res.status(400).json({ success: false, message: 'No seats available for this workshop' });
+    // Live count of non-cancelled registrations to enforce capacity
+    const activeRegCount = await WorkshopPublicRegistration.countDocuments({
+      workshopId,
+      registrationStatus: { $nin: ['Cancelled', 'Rejected'] },
+    });
+    if (workshop.maxSeats > 0 && activeRegCount >= workshop.maxSeats)
+      return res.status(400).json({ success: false, message: 'Workshop Full. No seats available.' });
 
-    const existing = await WorkshopPublicRegistration.findOne({ workshopId, email: email.toLowerCase() });
+    // Duplicate check — normalise email
+    const existing = await WorkshopPublicRegistration.findOne({ workshopId, email: normalEmail });
     if (existing)
-      return res.status(409).json({ success: false, message: 'You have already registered for this workshop' });
+      return res.status(409).json({ success: false, message: 'Already registered for this workshop.' });
 
     const registration = await WorkshopPublicRegistration.create({
       workshopId,
       workshopName:       workshop.title,
       fullName:           fullName.trim(),
-      email:              email.toLowerCase().trim(),
+      email:              normalEmail,
       phone:              phone.trim(),
       whatsapp:           (whatsapp || phone).trim(),
       college:            college       || '',
@@ -84,14 +92,17 @@ router.post('/register', async (req, res) => {
       registrationDate:   new Date(),
     });
 
+    // Recalculate availableSeats from live count
+    const newCount = activeRegCount + 1;
     await Workshop.findByIdAndUpdate(workshopId, {
-      $inc: { registrationCount: 1, availableSeats: -1 },
+      registrationCount: newCount,
+      availableSeats: Math.max(0, workshop.maxSeats - newCount),
     });
 
     return res.status(201).json({ success: true, message: 'Registration successful', data: registration });
   } catch (err) {
     if (err.code === 11000)
-      return res.status(409).json({ success: false, message: 'You have already registered for this workshop' });
+      return res.status(409).json({ success: false, message: 'Already registered for this workshop.' });
     return res.status(500).json({ success: false, message: err.message });
   }
 });
@@ -251,19 +262,31 @@ router.patch('/batches/:batchId/assign-trainer', protect, authorize('admin'), as
 
     const trainer = await User.findById(trainerId).select('name email role').lean();
     if (!trainer) return res.status(404).json({ success: false, message: 'Trainer not found.' });
-    if (trainer.role !== 'trainer') return res.status(400).json({ success: false, message: 'Selected user is not a trainer.' });
+    if (trainer.role !== 'trainer') return res.status(400).json({ success: false, message: 'Only Trainer users can be assigned to a Workshop Batch.' });
 
     const existingBatch = await WorkshopBatch.findById(req.params.batchId).lean();
-    if (!existingBatch) return res.status(404).json({ success: false, message: 'Batch not found.' });
+    if (!existingBatch) return res.status(404).json({ success: false, message: 'Workshop Batch not found.' });
     const isReassign = existingBatch.trainerId != null;
+
+    const auditUpdate = {
+      trainerId,
+      trainer: trainer.name,
+      assignedBy: req.user._id,
+    };
+    if (!isReassign) {
+      auditUpdate.assignedAt = new Date();
+      auditUpdate.reassignedAt = null;
+    } else {
+      auditUpdate.reassignedAt = new Date();
+    }
 
     const batch = await WorkshopBatch.findByIdAndUpdate(
       req.params.batchId,
-      { $set: { trainerId, trainer: trainer.name } },
+      { $set: auditUpdate },
       { new: true, runValidators: true }
-    ).populate('workshopId', 'title date mode').populate('trainerId', 'name email');
+    ).populate('workshopId', 'title date mode').populate('trainerId', 'name email').populate('assignedBy', 'name email');
 
-    if (!batch) return res.status(404).json({ success: false, message: 'Batch not found.' });
+    if (!batch) return res.status(404).json({ success: false, message: 'Workshop Batch not found.' });
     return res.json({ success: true, isReassign, data: batch });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
@@ -296,6 +319,18 @@ router.get('/trainer-list', protect, authorize('admin'), async (req, res) => {
   }
 });
 
+// ── Time validation helper ────────────────────────────────────────────────────
+const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
+function validateTime(val, label) {
+  if (!val || !val.trim()) return null; // optional
+  if (!TIME_RE.test(val.trim())) return `Invalid ${label}. Use HH:mm format (e.g. 09:00, 14:30).`;
+  return null;
+}
+function timeToMinutes(t) {
+  const [h, m] = t.split(':').map(Number);
+  return h * 60 + m;
+}
+
 // POST /api/workshops/batches — create a batch
 router.post('/batches', protect, authorize('admin'), async (req, res) => {
   try {
@@ -308,10 +343,34 @@ router.post('/batches', protect, authorize('admin'), async (req, res) => {
     if (!registrationIds || !Array.isArray(registrationIds) || registrationIds.length === 0)
       return res.status(400).json({ success: false, message: 'Select at least one trainee.' });
 
-    if (endDate && new Date(endDate) < new Date(startDate))
-      return res.status(400).json({ success: false, message: 'End date cannot be earlier than start date.' });
+    // Date validation
+    const sd = new Date(startDate);
+    if (isNaN(sd.getTime())) return res.status(400).json({ success: false, message: 'Invalid start date.' });
+    if (endDate) {
+      const ed = new Date(endDate);
+      if (isNaN(ed.getTime())) return res.status(400).json({ success: false, message: 'Invalid end date.' });
+      if (ed < sd) return res.status(400).json({ success: false, message: 'End date cannot be before start date.' });
+    }
 
-    const cap = Number(capacity) || 0;
+    // Time validation
+    const stErr = validateTime(startTime, 'start time');
+    if (stErr) return res.status(400).json({ success: false, message: stErr });
+    const etErr = validateTime(endTime, 'end time');
+    if (etErr) return res.status(400).json({ success: false, message: etErr });
+    if (startTime && endTime && TIME_RE.test(startTime) && TIME_RE.test(endTime)) {
+      if (timeToMinutes(endTime) <= timeToMinutes(startTime))
+        return res.status(400).json({ success: false, message: 'End time must be later than start time.' });
+    }
+
+    // Capacity validation — must be a positive integer
+    let cap = 0;
+    if (capacity !== undefined && capacity !== '' && capacity !== null) {
+      const rawCap = Number(capacity);
+      if (!Number.isInteger(rawCap) || rawCap <= 0)
+        return res.status(400).json({ success: false, message: 'Maximum seats must be a positive whole number.' });
+      cap = rawCap;
+    }
+
     if (cap > 0 && registrationIds.length > cap)
       return res.status(400).json({ success: false, message: 'Batch capacity cannot be less than selected trainee count.' });
 
@@ -321,23 +380,24 @@ router.post('/batches', protect, authorize('admin'), async (req, res) => {
     const invalidIds = registrationIds.filter(id => !isValidId(id));
     if (invalidIds.length > 0) return res.status(400).json({ success: false, message: 'One or more registration IDs are invalid.' });
 
-    const regs = await WorkshopPublicRegistration.find({ _id: { $in: registrationIds } }).lean();
-    if (regs.length !== registrationIds.length)
+    // Deduplicate registration IDs
+    const uniqueRegIds = [...new Set(registrationIds.map(String))];
+
+    const regs = await WorkshopPublicRegistration.find({ _id: { $in: uniqueRegIds } }).lean();
+    if (regs.length !== uniqueRegIds.length)
       return res.status(404).json({ success: false, message: 'One or more selected registrations were not found.' });
-
-    // Ensure no duplicates slipped in via different ObjectId representations
-    const canonicalIds = regs.map(r => r._id.toString());
-    if (new Set(canonicalIds).size !== canonicalIds.length)
-      return res.status(400).json({ success: false, message: 'Duplicate registration IDs are not allowed.' });
-
 
     const wrongWorkshop = regs.find(r => r.workshopId.toString() !== workshopId.toString());
     if (wrongWorkshop)
-      return res.status(400).json({ success: false, message: `Selected trainee "${wrongWorkshop.fullName}" does not belong to this workshop.` });
+      return res.status(400).json({ success: false, message: `Selected registration does not belong to this workshop (${wrongWorkshop.fullName}).` });
 
     const notApproved = regs.find(r => r.registrationStatus !== 'Approved');
     if (notApproved)
-      return res.status(400).json({ success: false, message: `Only approved registrations can be assigned to a batch. "${notApproved.fullName}" is not approved.` });
+      return res.status(400).json({ success: false, message: `Only approved registrations can be added to a batch. "${notApproved.fullName}" is not approved.` });
+
+    // Validate status value
+    const validStatuses = ['Draft', 'Scheduled', 'Active', 'Completed', 'Cancelled', 'Archived'];
+    const batchStatus = status && validStatuses.includes(status) ? status : 'Draft';
 
     const existing = await WorkshopBatch.findOne({ batchCode: batchCode.trim() });
     if (existing) return res.status(409).json({ success: false, message: 'Batch code already exists.' });
@@ -346,15 +406,15 @@ router.post('/batches', protect, authorize('admin'), async (req, res) => {
       workshopId,
       batchName: batchName.trim(),
       batchCode: batchCode.trim(),
-      registrationIds,
+      registrationIds: uniqueRegIds,
       trainer: trainer || '',
-      startDate,
-      endDate: endDate || null,
-      startTime: startTime || '',
-      endTime: endTime || '',
+      startDate: sd,
+      endDate: endDate ? new Date(endDate) : null,
+      startTime: startTime ? startTime.trim() : '',
+      endTime: endTime ? endTime.trim() : '',
       mode: mode || 'Online',
       capacity: cap,
-      status: status || 'Active',
+      status: batchStatus,
       notes: notes || '',
       createdBy: req.user._id,
     });
@@ -414,23 +474,48 @@ router.get('/batches/:batchId', protect, authorize('admin', 'trainer'), async (r
 router.put('/batches/:batchId', protect, authorize('admin'), async (req, res) => {
   try {
     if (!isValidId(req.params.batchId)) return res.status(400).json({ success: false, message: 'Invalid batch ID.' });
-    const { batchCode, startDate, endDate, capacity, registrationIds } = req.body;
+    const { batchCode, startDate, endDate, startTime, endTime, capacity, registrationIds, status } = req.body;
 
     if (endDate && startDate && new Date(endDate) < new Date(startDate))
-      return res.status(400).json({ success: false, message: 'End date cannot be earlier than start date.' });
+      return res.status(400).json({ success: false, message: 'End date cannot be before start date.' });
+
+    if (startTime) {
+      const stErr = validateTime(startTime, 'start time');
+      if (stErr) return res.status(400).json({ success: false, message: stErr });
+    }
+    if (endTime) {
+      const etErr = validateTime(endTime, 'end time');
+      if (etErr) return res.status(400).json({ success: false, message: etErr });
+    }
+    if (startTime && endTime && TIME_RE.test(startTime) && TIME_RE.test(endTime)) {
+      if (timeToMinutes(endTime) <= timeToMinutes(startTime))
+        return res.status(400).json({ success: false, message: 'End time must be later than start time.' });
+    }
+
+    if (capacity !== undefined && capacity !== '' && capacity !== null) {
+      const rawCap = Number(capacity);
+      if (!Number.isInteger(rawCap) || rawCap <= 0)
+        return res.status(400).json({ success: false, message: 'Maximum seats must be a positive whole number.' });
+    }
+
+    if (status) {
+      const validStatuses = ['Draft', 'Scheduled', 'Active', 'Completed', 'Cancelled', 'Archived'];
+      if (!validStatuses.includes(status))
+        return res.status(400).json({ success: false, message: `Invalid status. Must be one of: ${validStatuses.join(', ')}.` });
+    }
 
     if (batchCode) {
       const conflict = await WorkshopBatch.findOne({ batchCode: batchCode.trim(), _id: { $ne: req.params.batchId } });
       if (conflict) return res.status(409).json({ success: false, message: 'Batch code already exists.' });
     }
 
-    const cap = capacity !== undefined ? Number(capacity) : undefined;
+    const cap = capacity !== undefined && capacity !== '' ? Number(capacity) : undefined;
     if (cap !== undefined && cap > 0 && registrationIds && registrationIds.length > cap)
       return res.status(400).json({ success: false, message: 'Batch capacity cannot be less than selected trainee count.' });
 
     const batch = await WorkshopBatch.findByIdAndUpdate(req.params.batchId, { $set: req.body }, { new: true, runValidators: true })
       .populate('workshopId', 'title date mode');
-    if (!batch) return res.status(404).json({ success: false, message: 'Batch not found.' });
+    if (!batch) return res.status(404).json({ success: false, message: 'Workshop Batch not found.' });
     return res.json({ success: true, data: batch });
   } catch (err) {
     if (err.code === 11000) return res.status(409).json({ success: false, message: 'Batch code already exists.' });
