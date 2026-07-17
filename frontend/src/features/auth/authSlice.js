@@ -19,7 +19,7 @@ import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 import axios from 'axios';
 
 // ─── Base API URL ─────────────────────────────────────────────────────────────
-const API = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080';
+const API = process.env.REACT_APP_API_BASE_URL || 'http://localhost:8080';
 
 // ─── Token storage helpers ────────────────────────────────────────────────────
 // localStorage only stores strings, so a bad write (e.g. setItem('token', undefined))

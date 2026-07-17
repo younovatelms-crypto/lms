@@ -1,7 +1,7 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import axios from 'axios';
 
-const API = process.env.REACT_APP_API_URL || 'http://localhost:8080';
+const API = process.env.REACT_APP_API_BASE_URL || 'http://localhost:8080';
 const auth = (getState) => ({
   headers: { Authorization: `Bearer ${getState().auth.token}` },
 });
@@ -45,26 +45,26 @@ export const fetchWorkshopDetail = createAsyncThunk(
   }
 );
 
+// Start a Workshop SESSION (Session model, returns LiveKit token)
 export const startWorkshop = createAsyncThunk(
   'trainerWorkshop/start',
-  async (id, { getState, dispatch, rejectWithValue }) => {
+  async (sessionId, { getState, rejectWithValue }) => {
     try {
-      const { data } = await axios.post(`${API}/api/trainer/workshops/${id}/start`, {}, auth(getState));
-      dispatch(fetchTrainerWorkshops());
-      return data;
+      const { data } = await axios.post(`${API}/api/workshop-sessions/${sessionId}/start`, {}, auth(getState));
+      return data; // { success, token, url, roomName, role, session }
     } catch (err) {
       return rejectWithValue(err.response?.data?.message || err.message);
     }
   }
 );
 
+// End a Workshop SESSION
 export const endWorkshop = createAsyncThunk(
   'trainerWorkshop/end',
-  async (id, { getState, dispatch, rejectWithValue }) => {
+  async (sessionId, { getState, rejectWithValue }) => {
     try {
-      const { data } = await axios.post(`${API}/api/trainer/workshops/${id}/end`, {}, auth(getState));
-      dispatch(fetchTrainerWorkshops());
-      return data;
+      const { data } = await axios.post(`${API}/api/workshop-sessions/${sessionId}/end`, {}, auth(getState));
+      return data; // { success, session }
     } catch (err) {
       return rejectWithValue(err.response?.data?.message || err.message);
     }
@@ -238,6 +238,8 @@ const trainerWorkshopSlice = createSlice({
     actionStatus:     'idle',
     actionError:      null,
 
+    liveConnection:   null,  // { token, url, roomName } set when session goes live
+
     selectedWorkshopId: null,
 
     myBatches:          [],
@@ -254,6 +256,9 @@ const trainerWorkshopSlice = createSlice({
     clearActionError(state) {
       state.actionError = null;
       state.actionStatus = 'idle';
+    },
+    clearLiveConnection(state) {
+      state.liveConnection = null;
     },
   },
 
@@ -284,10 +289,29 @@ const trainerWorkshopSlice = createSlice({
     // Start / End
     builder
       .addCase(startWorkshop.pending,   s => { s.actionStatus = 'loading'; s.actionError = null; })
-      .addCase(startWorkshop.fulfilled, s => { s.actionStatus = 'succeeded'; })
+      .addCase(startWorkshop.fulfilled, (s, a) => {
+        s.actionStatus = 'succeeded';
+        if (a.payload?.token) {
+          s.liveConnection = { token: a.payload.token, url: a.payload.url, roomName: a.payload.roomName };
+        }
+        // Update the session status in the workshops list if present
+        const sess = a.payload?.session;
+        if (sess?._id) {
+          const i = s.workshops.findIndex(w => w._id === sess._id || w.batchId === sess.workshopBatchId);
+          if (i !== -1) s.workshops[i] = { ...s.workshops[i], status: 'live' };
+        }
+      })
       .addCase(startWorkshop.rejected,  (s, a) => { s.actionStatus = 'failed'; s.actionError = a.payload; })
       .addCase(endWorkshop.pending,     s => { s.actionStatus = 'loading'; s.actionError = null; })
-      .addCase(endWorkshop.fulfilled,   s => { s.actionStatus = 'succeeded'; })
+      .addCase(endWorkshop.fulfilled,   (s, a) => {
+        s.actionStatus = 'succeeded';
+        s.liveConnection = null;
+        const sess = a.payload?.session;
+        if (sess?._id) {
+          const i = s.workshops.findIndex(w => w._id === sess._id || w.batchId === sess.workshopBatchId);
+          if (i !== -1) s.workshops[i] = { ...s.workshops[i], status: 'completed' };
+        }
+      })
       .addCase(endWorkshop.rejected,    (s, a) => { s.actionStatus = 'failed'; s.actionError = a.payload; });
 
     // Participants
@@ -351,7 +375,7 @@ const trainerWorkshopSlice = createSlice({
   },
 });
 
-export const { setSelectedWorkshop, clearActionError } = trainerWorkshopSlice.actions;
+export const { setSelectedWorkshop, clearActionError, clearLiveConnection } = trainerWorkshopSlice.actions;
 
 // ── Selectors ─────────────────────────────────────────────────────────────────
 export const selectTrainerWorkshops        = s => s.trainerWorkshop.workshops;
@@ -368,6 +392,7 @@ export const selectWorkshopCertificates    = (workshopId) => s => s.trainerWorks
 export const selectWorkshopActionStatus    = s => s.trainerWorkshop.actionStatus;
 export const selectWorkshopActionError     = s => s.trainerWorkshop.actionError;
 export const selectSelectedWorkshopId      = s => s.trainerWorkshop.selectedWorkshopId;
+export const selectLiveConnection         = s => s.trainerWorkshop.liveConnection;
 export const selectMyBatches               = s => s.trainerWorkshop.myBatches;
 export const selectMyBatchesStatus         = s => s.trainerWorkshop.myBatchesStatus;
 export const selectMyBatchesError          = s => s.trainerWorkshop.myBatchesError;

@@ -4,7 +4,7 @@ import axios from 'axios';
 // react-scripts (CRA) build → use process.env.REACT_APP_*  (import.meta.env is Vite-only
 // and throws under webpack). '' falls back to the CRA dev proxy in package.json.
 //const API = process.env.REACT_APP_API_BASE_URL || '';
-const API = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080';
+const API = process.env.REACT_APP_API_BASE_URL || 'http://localhost:8080';
 
 // ─── Auth header — reads from state.auth.token (same as adminSlice) ───────────
 const authHeader = (getState) => ({
@@ -164,7 +164,7 @@ export const markAttendance = createAsyncThunk(
   async ({ sessionId, traineeId, status = 'present' }, { getState, rejectWithValue }) => {
     try {
       const { data } = await axios.post(
-        'http://localhost:8088/api/attendance/mark',
+        `${API}/api/attendance/mark`,
         { sessionId, traineeId, status },
         authHeader(getState)
       );

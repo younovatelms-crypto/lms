@@ -1,12 +1,22 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
 import {
-  WORKSHOPS_MOCK,
-  WORKSHOP_REGISTRATIONS_MOCK,
-  normalizeWorkshopStatus,
-  formatDateTime,
-  formatShortDate,
-} from './workshopMockData';
+  fetchWorkshopSessions,
+  fetchWorkshopBatchesForSchedule,
+  createWorkshopSession,
+  fetchSessionParticipants,
+  fetchSessionAttendanceWS,
+  selectWorkshopSessions,
+  selectWSSessionStatus,
+  selectWSSessionError,
+  selectWSBatches,
+  selectWSBatchStatus,
+  selectWSSaveStatus,
+  selectWSSaveError,
+  selectWSParticipants,
+  selectWSAttendance,
+  clearWSSessionErrors,
+} from '../../../features/workshops/workshopSessionsSlice';
 
 const S = {
   page:    { padding: '20px 28px', fontFamily: 'Public Sans, system-ui, sans-serif', background: '#F1F5F9', minHeight: '100vh' },
@@ -19,6 +29,26 @@ const S = {
   th:      { padding: '10px 14px', fontSize: 11, fontWeight: 700, letterSpacing: '.7px', textTransform: 'uppercase', color: '#94A3B8', background: '#F8FAFC', textAlign: 'left' },
   td:      { padding: '11px 14px', fontSize: 13, color: '#334155', borderBottom: '1px solid #F1F5F9' },
   pill:    { fontSize: 11, color: '#94A3B8', background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 20, padding: '3px 10px', fontWeight: 600 },
+  input:   { width: '100%', boxSizing: 'border-box', padding: '9px 11px', borderRadius: 8, border: '1px solid #E2E8F0', fontSize: 13, fontFamily: 'inherit', color: '#0F172A', background: '#fff' },
+};
+
+const fmtDate = (d) => {
+  if (!d) return '—';
+  const dt = new Date(d);
+  return isNaN(dt) ? '—' : dt.toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+};
+
+const fmtShort = (d) => {
+  if (!d) return '—';
+  const dt = new Date(d);
+  return isNaN(dt) ? '—' : dt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
+};
+
+const statusColor = (s) => {
+  if (s === 'live')      return { bg: '#FEF2F2', color: '#DC2626' };
+  if (s === 'completed') return { bg: '#F0FDF4', color: '#16A34A' };
+  if (s === 'cancelled') return { bg: '#FEF3C7', color: '#D97706' };
+  return { bg: '#EFF6FF', color: '#2563EB' };
 };
 
 function KPICard({ title, value, icon, accent, sub }) {
@@ -34,58 +64,143 @@ function KPICard({ title, value, icon, accent, sub }) {
   );
 }
 
-function SessionCard({ workshop, onSelect, isActive }) {
-  const n = normalizeWorkshopStatus(workshop.status);
-  const isLive = n === 'upcoming' || new Date(workshop.date).toDateString() === new Date().toDateString();
+function SessionCard({ session, onSelect, isActive }) {
+  const sc = statusColor(session.status);
   return (
     <div
-      onClick={() => onSelect(workshop)}
-      style={{
-        ...S.card,
-        padding: 16, cursor: 'pointer',
-        border: isActive ? '2px solid #1E3A5F' : '1px solid #E2E8F0',
-        transition: 'all 0.15s',
-      }}
+      onClick={() => onSelect(session)}
+      style={{ ...S.card, padding: 16, cursor: 'pointer', border: isActive ? '2px solid #1E3A5F' : '1px solid #E2E8F0', transition: 'all 0.15s' }}
     >
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
         <div style={{ flex: 1 }}>
-          <div style={{ fontSize: 14, fontWeight: 700, color: '#0F172A', marginBottom: 4 }}>{workshop.name}</div>
-          <div style={{ fontSize: 12, color: '#64748B' }}>{workshop.trainer} · {workshop.mode}</div>
-          <div style={{ fontSize: 12, color: '#94A3B8', marginTop: 4 }}>{formatShortDate(workshop.date)} · {workshop.time}</div>
+          <div style={{ fontSize: 14, fontWeight: 700, color: '#0F172A', marginBottom: 4 }}>{session.title}</div>
+          <div style={{ fontSize: 12, color: '#64748B' }}>{session.trainerId?.name || '—'} · {session.workshopBatchId?.batchName || session.batchName || '—'}</div>
+          <div style={{ fontSize: 12, color: '#94A3B8', marginTop: 4 }}>{fmtShort(session.scheduledAt)} · {session.durationMinutes} min</div>
         </div>
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
-          {isLive && (
-            <span style={{ background: '#FEF2F2', color: '#DC2626', padding: '2px 8px', borderRadius: 999, fontSize: 11, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 4 }}>
-              <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#DC2626', display: 'inline-block' }} />
-              LIVE
-            </span>
+        <span style={{ background: sc.bg, color: sc.color, padding: '3px 10px', borderRadius: 999, fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap', display: 'flex', alignItems: 'center', gap: 4 }}>
+          {session.status === 'live' && <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#DC2626', display: 'inline-block' }} />}
+          {session.status}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+// Schedule Session modal
+function ScheduleModal({ batches, batchStatus, onClose, onSave, saving, saveError }) {
+  const [form, setForm] = useState({ workshopBatchId: '', title: '', scheduledAt: '', durationMinutes: 60, description: '' });
+  const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    if (!form.workshopBatchId || !form.title.trim() || !form.scheduledAt) return;
+    onSave(form);
+  };
+
+  return (
+    <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: 16 }}>
+      <div style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 480, boxShadow: '0 20px 60px rgba(15,23,42,.25)' }}>
+        <div style={{ padding: '18px 20px', borderBottom: '1px solid #F1F5F9', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <span style={{ fontSize: 16, fontWeight: 800, color: '#0F172A' }}>Schedule Workshop Session</span>
+          <button onClick={onClose} style={{ background: 'none', border: 'none', fontSize: 20, cursor: 'pointer', color: '#94A3B8' }}>×</button>
+        </div>
+        <form onSubmit={handleSubmit} style={{ padding: 20, display: 'grid', gap: 14 }}>
+          <label style={{ display: 'block' }}>
+            <span style={{ fontSize: 12, fontWeight: 600, color: '#64748B', display: 'block', marginBottom: 5 }}>Workshop Batch *</span>
+            <select style={S.input} value={form.workshopBatchId} onChange={e => set('workshopBatchId', e.target.value)} required>
+              <option value="">{batchStatus === 'loading' ? 'Loading batches…' : 'Select batch…'}</option>
+              {batches.map(b => (
+                <option key={b._id} value={b._id}>
+                  {b.batchName} — {b.workshopId?.title || ''}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label style={{ display: 'block' }}>
+            <span style={{ fontSize: 12, fontWeight: 600, color: '#64748B', display: 'block', marginBottom: 5 }}>Session Title *</span>
+            <input style={S.input} value={form.title} onChange={e => set('title', e.target.value)} placeholder="e.g. AI Boot-Up — Session 1" required />
+          </label>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <label style={{ display: 'block' }}>
+              <span style={{ fontSize: 12, fontWeight: 600, color: '#64748B', display: 'block', marginBottom: 5 }}>Date & Time *</span>
+              <input type="datetime-local" style={S.input} value={form.scheduledAt} onChange={e => set('scheduledAt', e.target.value)} required />
+            </label>
+            <label style={{ display: 'block' }}>
+              <span style={{ fontSize: 12, fontWeight: 600, color: '#64748B', display: 'block', marginBottom: 5 }}>Duration (min)</span>
+              <input type="number" min={15} max={600} style={S.input} value={form.durationMinutes} onChange={e => set('durationMinutes', e.target.value)} />
+            </label>
+          </div>
+          <label style={{ display: 'block' }}>
+            <span style={{ fontSize: 12, fontWeight: 600, color: '#64748B', display: 'block', marginBottom: 5 }}>Description (optional)</span>
+            <textarea style={{ ...S.input, minHeight: 60, resize: 'vertical' }} value={form.description} onChange={e => set('description', e.target.value)} />
+          </label>
+          {saveError && (
+            <div style={{ background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: 8, padding: '8px 12px', fontSize: 12, color: '#B91C1C' }}>⚠️ {saveError}</div>
           )}
-          <span style={{ fontSize: 12, color: '#64748B' }}>{workshop.registeredStudents} registered</span>
-        </div>
+          <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+            <button type="button" onClick={onClose} style={S.btnGhost}>Cancel</button>
+            <button type="submit" disabled={saving} style={{ ...S.btnPri, opacity: saving ? 0.6 : 1 }}>
+              {saving ? 'Scheduling…' : 'Schedule Session'}
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   );
 }
 
 export default function LiveSessions() {
-  const navigate = useNavigate();
+  const dispatch = useDispatch();
+
+  const sessions     = useSelector(selectWorkshopSessions);
+  const status       = useSelector(selectWSSessionStatus);
+  const error        = useSelector(selectWSSessionError);
+  const batches      = useSelector(selectWSBatches);
+  const batchStatus  = useSelector(selectWSBatchStatus);
+  const saveStatus   = useSelector(selectWSSaveStatus);
+  const saveError    = useSelector(selectWSSaveError);
+
   const [selectedSession, setSelectedSession] = useState(null);
-  const [sessionActive, setSessionActive] = useState(false);
-  const [announcement, setAnnouncement] = useState('');
-  const [announcements, setAnnouncements] = useState([
-    { text: 'Welcome to the workshop! Please keep your mic muted.', time: new Date() },
-  ]);
+  const [showSchedule, setShowSchedule]       = useState(false);
+  const [announcement, setAnnouncement]       = useState('');
+  const [announcements, setAnnouncements]     = useState([]);
 
-  const today = WORKSHOPS_MOCK.filter(w => new Date(w.date).toDateString() === new Date().toDateString());
-  const upcoming = WORKSHOPS_MOCK.filter(w => normalizeWorkshopStatus(w.status) === 'upcoming');
-  const completed = WORKSHOPS_MOCK.filter(w => normalizeWorkshopStatus(w.status) === 'completed');
+  const sessionId    = selectedSession?._id;
+  const participants = useSelector(selectWSParticipants(sessionId));
+  const attendance   = useSelector(selectWSAttendance(sessionId));
 
-  const sessionRegs = selectedSession
-    ? WORKSHOP_REGISTRATIONS_MOCK.filter(r => r.workshopId === selectedSession.id)
-    : [];
+  useEffect(() => {
+    dispatch(fetchWorkshopSessions());
+    dispatch(fetchWorkshopBatchesForSchedule());
+  }, [dispatch]);
 
-  const joined    = sessionRegs.filter(r => r.attendanceStatus === 'Joined' || r.attendanceStatus === 'Completed');
-  const notJoined = sessionRegs.filter(r => r.attendanceStatus === 'No Show' || !r.attendanceStatus);
+  // When a session is selected, load its participants and attendance
+  useEffect(() => {
+    if (!sessionId) return;
+    dispatch(fetchSessionParticipants(sessionId));
+    dispatch(fetchSessionAttendanceWS(sessionId));
+  }, [sessionId, dispatch]);
+
+  // Keep selectedSession in sync with updated sessions list
+  useEffect(() => {
+    if (!selectedSession) return;
+    const updated = sessions.find(s => s._id === selectedSession._id);
+    if (updated) setSelectedSession(updated);
+  }, [sessions]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const handleSaveSession = async (form) => {
+    const result = await dispatch(createWorkshopSession({
+      workshopBatchId: form.workshopBatchId,
+      title:           form.title.trim(),
+      scheduledAt:     new Date(form.scheduledAt).toISOString(),
+      durationMinutes: Number(form.durationMinutes) || 60,
+      description:     form.description || '',
+    }));
+    if (createWorkshopSession.fulfilled.match(result)) {
+      setShowSchedule(false);
+      dispatch(clearWSSessionErrors());
+    }
+  };
 
   const postAnnouncement = () => {
     if (!announcement.trim()) return;
@@ -93,45 +208,81 @@ export default function LiveSessions() {
     setAnnouncement('');
   };
 
-  const copyLink = () => {
-    navigator.clipboard?.writeText('https://meet.youva.in/workshop-' + (selectedSession?.id || 'demo'));
-  };
+  const today     = sessions.filter(s => new Date(s.scheduledAt).toDateString() === new Date().toDateString());
+  const upcoming  = sessions.filter(s => s.status === 'scheduled' && new Date(s.scheduledAt) > new Date());
+  const live      = sessions.filter(s => s.status === 'live');
+  const completed = sessions.filter(s => s.status === 'completed');
+
+  // Build attendance map for the selected session
+  const attMap = {};
+  attendance.forEach(a => { if (a.studentId) attMap[a.studentId.toString()] = a; });
+
+  const joined    = participants.filter(p => attMap[p._id]?.attendanceStatus === 'Present' || attMap[p._id]?.attendanceStatus === 'Partial');
+  const notJoined = participants.filter(p => !attMap[p._id] || attMap[p._id]?.attendanceStatus === 'Absent');
 
   return (
     <div style={S.page}>
       {/* Header */}
-      <div style={{ marginBottom: 20 }}>
-        <h2 style={{ margin: 0, fontSize: 22, fontWeight: 800, color: '#0F172A' }}>Live Sessions</h2>
-        <p style={{ margin: '4px 0 0', fontSize: 13, color: '#64748B' }}>Manage and conduct live workshop sessions.</p>
+      <div style={{ marginBottom: 20, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
+        <div>
+          <h2 style={{ margin: 0, fontSize: 22, fontWeight: 800, color: '#0F172A' }}>Live Sessions</h2>
+          <p style={{ margin: '4px 0 0', fontSize: 13, color: '#64748B' }}>Manage and conduct live workshop sessions.</p>
+        </div>
+        <button style={S.btnPri} onClick={() => setShowSchedule(true)}>
+          <i className="ti ti-plus" style={{ fontSize: 14 }} /> Schedule Session
+        </button>
       </div>
+
+      {error && (
+        <div style={{ background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: 8, padding: '10px 14px', fontSize: 13, color: '#B91C1C', marginBottom: 16 }}>
+          ⚠️ {error}
+        </div>
+      )}
 
       {/* KPI Cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 14, marginBottom: 20 }}>
-        <KPICard title="Today's Workshops"      value={today.length}    icon="calendar-event" accent="#EF4444" sub="Happening today" />
-        <KPICard title="Upcoming Live Sessions" value={upcoming.length} icon="clock"          accent="#3B82F6" sub="Scheduled" />
-        <KPICard title="Completed Sessions"     value={completed.length}icon="circle-check"   accent="#10B981" sub="All time" />
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 14, marginBottom: 20 }}>
+        <KPICard title="Today's Sessions"  value={today.length}     icon="calendar-event" accent="#EF4444" sub="Happening today" />
+        <KPICard title="Live Now"          value={live.length}      icon="broadcast"      accent="#DC2626" sub="Currently live" />
+        <KPICard title="Upcoming"          value={upcoming.length}  icon="clock"          accent="#3B82F6" sub="Scheduled" />
+        <KPICard title="Completed"         value={completed.length} icon="circle-check"   accent="#10B981" sub="All time" />
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '320px 1fr', gap: 16 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(280px, 320px) 1fr', gap: 16 }}>
 
         {/* Session List */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {today.length > 0 && (
+          {status === 'loading' && sessions.length === 0 ? (
+            <div style={{ textAlign: 'center', padding: 32, color: '#94A3B8' }}>Loading sessions…</div>
+          ) : sessions.length === 0 ? (
+            <div style={{ ...S.card, padding: 24, textAlign: 'center', color: '#94A3B8', fontSize: 13 }}>
+              No sessions yet. Click "Schedule Session" to create one.
+            </div>
+          ) : (
             <>
-              <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '1px', textTransform: 'uppercase', color: '#94A3B8', padding: '0 4px' }}>Today</div>
-              {today.map(w => <SessionCard key={w.id} workshop={w} onSelect={setSelectedSession} isActive={selectedSession?.id === w.id} />)}
-            </>
-          )}
-          {upcoming.length > 0 && (
-            <>
-              <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '1px', textTransform: 'uppercase', color: '#94A3B8', padding: '4px 4px 0' }}>Upcoming</div>
-              {upcoming.map(w => <SessionCard key={w.id} workshop={w} onSelect={setSelectedSession} isActive={selectedSession?.id === w.id} />)}
-            </>
-          )}
-          {completed.length > 0 && (
-            <>
-              <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '1px', textTransform: 'uppercase', color: '#94A3B8', padding: '4px 4px 0' }}>Completed</div>
-              {completed.map(w => <SessionCard key={w.id} workshop={w} onSelect={setSelectedSession} isActive={selectedSession?.id === w.id} />)}
+              {live.length > 0 && (
+                <>
+                  <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '1px', textTransform: 'uppercase', color: '#DC2626', padding: '0 4px' }}>🔴 Live Now</div>
+                  {live.map(s => <SessionCard key={s._id} session={s} onSelect={setSelectedSession} isActive={selectedSession?._id === s._id} />)}
+                </>
+              )}
+              {today.filter(s => s.status !== 'live').length > 0 && (
+                <>
+                  <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '1px', textTransform: 'uppercase', color: '#94A3B8', padding: '4px 4px 0' }}>Today</div>
+                  {today.filter(s => s.status !== 'live').map(s => <SessionCard key={s._id} session={s} onSelect={setSelectedSession} isActive={selectedSession?._id === s._id} />)}
+                </>
+              )}
+              {upcoming.length > 0 && (
+                <>
+                  <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '1px', textTransform: 'uppercase', color: '#94A3B8', padding: '4px 4px 0' }}>Upcoming</div>
+                  {upcoming.map(s => <SessionCard key={s._id} session={s} onSelect={setSelectedSession} isActive={selectedSession?._id === s._id} />)}
+                </>
+              )}
+              {completed.length > 0 && (
+                <>
+                  <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '1px', textTransform: 'uppercase', color: '#94A3B8', padding: '4px 4px 0' }}>Completed</div>
+                  {completed.map(s => <SessionCard key={s._id} session={s} onSelect={setSelectedSession} isActive={selectedSession?._id === s._id} />)}
+                </>
+              )}
             </>
           )}
         </div>
@@ -140,48 +291,23 @@ export default function LiveSessions() {
         {selectedSession ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
 
-            {/* Workshop Details + Controls */}
+            {/* Session Details */}
             <div style={S.card}>
               <div style={S.panelHd}>
                 <div>
-                  <div style={{ fontSize: 16, fontWeight: 800, color: '#0F172A' }}>{selectedSession.name}</div>
-                  <div style={{ fontSize: 13, color: '#64748B', marginTop: 2 }}>{selectedSession.trainer} · {selectedSession.mode} · {formatDateTime(selectedSession.date)} {selectedSession.time}</div>
-                </div>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  {!sessionActive ? (
-                    <button style={S.btnGreen} onClick={() => setSessionActive(true)}>
-                      <i className="ti ti-player-play" style={{ fontSize: 14 }} /> Start Session
-                    </button>
-                  ) : (
-                    <button style={S.btnRed} onClick={() => setSessionActive(false)}>
-                      <i className="ti ti-player-stop" style={{ fontSize: 14 }} /> End Session
-                    </button>
-                  )}
-                  <button style={S.btnGhost} onClick={copyLink}>
-                    <i className="ti ti-copy" style={{ fontSize: 14 }} /> Copy Link
-                  </button>
-                </div>
-              </div>
-
-              {/* Meeting Link */}
-              <div style={{ padding: '14px 20px', borderBottom: '1px solid #F1F5F9' }}>
-                <div style={{ fontSize: 12, fontWeight: 700, color: '#64748B', marginBottom: 6 }}>MEETING LINK</div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <div style={{ flex: 1, background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 8, padding: '8px 12px', fontSize: 13, color: '#334155', fontFamily: 'monospace' }}>
-                    https://meet.youva.in/workshop-{selectedSession.id}
+                  <div style={{ fontSize: 16, fontWeight: 800, color: '#0F172A' }}>{selectedSession.title}</div>
+                  <div style={{ fontSize: 13, color: '#64748B', marginTop: 2 }}>
+                    {selectedSession.trainerId?.name || '—'} · {selectedSession.workshopBatchId?.batchName || selectedSession.batchName || '—'} · {fmtDate(selectedSession.scheduledAt)}
                   </div>
-                  <button style={{ ...S.btnGhost, padding: '8px 12px' }} onClick={copyLink}>
-                    <i className="ti ti-copy" style={{ fontSize: 13 }} />
-                  </button>
                 </div>
               </div>
 
               {/* Session Status */}
-              <div style={{ padding: '12px 20px', display: 'flex', gap: 20 }}>
+              <div style={{ padding: '12px 20px', display: 'flex', gap: 20, flexWrap: 'wrap' }}>
                 {[
-                  { label: 'Total Registered', value: selectedSession.registeredStudents, color: '#3B82F6' },
-                  { label: 'Joined',            value: joined.length,                     color: '#10B981' },
-                  { label: 'Not Joined',        value: notJoined.length,                  color: '#F59E0B' },
+                  { label: 'Total Registered', value: participants.length,       color: '#3B82F6' },
+                  { label: 'Joined',            value: joined.length,             color: '#10B981' },
+                  { label: 'Not Joined',        value: notJoined.length,          color: '#F59E0B' },
                   { label: 'Duration',          value: `${selectedSession.durationMinutes} min`, color: '#8B5CF6' },
                 ].map(stat => (
                   <div key={stat.label} style={{ textAlign: 'center' }}>
@@ -192,32 +318,32 @@ export default function LiveSessions() {
               </div>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 14 }}>
 
               {/* Participants */}
               <div style={S.card}>
                 <div style={S.panelHd}>
                   <span style={{ fontSize: 14, fontWeight: 700, color: '#0F172A' }}>Participants</span>
-                  <span style={S.pill}>{sessionRegs.length} total</span>
+                  <span style={S.pill}>{participants.length} total</span>
                 </div>
                 <div style={{ maxHeight: 280, overflowY: 'auto' }}>
-                  {sessionRegs.length === 0 ? (
-                    <div style={{ padding: 24, textAlign: 'center', color: '#94A3B8', fontSize: 13 }}>No registrations yet</div>
-                  ) : sessionRegs.map(r => (
-                    <div key={r.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 16px', borderBottom: '1px solid #F8FAFC' }}>
-                      <div>
-                        <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A' }}>{r.fullName}</div>
-                        <div style={{ fontSize: 11, color: '#94A3B8' }}>{r.email}</div>
+                  {participants.length === 0 ? (
+                    <div style={{ padding: 24, textAlign: 'center', color: '#94A3B8', fontSize: 13 }}>No participants in this batch</div>
+                  ) : participants.map(p => {
+                    const att = attMap[p._id?.toString()];
+                    const present = att?.attendanceStatus === 'Present' || att?.attendanceStatus === 'Partial';
+                    return (
+                      <div key={p._id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 16px', borderBottom: '1px solid #F8FAFC' }}>
+                        <div>
+                          <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A' }}>{p.fullName}</div>
+                          <div style={{ fontSize: 11, color: '#94A3B8' }}>{p.email}</div>
+                        </div>
+                        <span style={{ background: present ? '#D1FAE5' : '#FEF3C7', color: present ? '#065F46' : '#92400E', padding: '2px 8px', borderRadius: 999, fontSize: 11, fontWeight: 700 }}>
+                          {att?.attendanceStatus || 'Pending'}
+                        </span>
                       </div>
-                      <span style={{
-                        background: r.attendanceStatus === 'Joined' || r.attendanceStatus === 'Completed' ? '#D1FAE5' : '#FEF3C7',
-                        color: r.attendanceStatus === 'Joined' || r.attendanceStatus === 'Completed' ? '#065F46' : '#92400E',
-                        padding: '2px 8px', borderRadius: 999, fontSize: 11, fontWeight: 700,
-                      }}>
-                        {r.attendanceStatus || 'Pending'}
-                      </span>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
 
@@ -255,33 +381,32 @@ export default function LiveSessions() {
             <div style={S.card}>
               <div style={S.panelHd}>
                 <span style={{ fontSize: 14, fontWeight: 700, color: '#0F172A' }}>Live Attendance</span>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <button style={{ ...S.btnGhost, padding: '6px 12px', fontSize: 12 }}>
-                    <i className="ti ti-file-spreadsheet" style={{ fontSize: 12 }} /> Export
-                  </button>
-                </div>
               </div>
               <div style={{ overflowX: 'auto' }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                   <thead>
-                    <tr>{['Student','Email','Join Time','Status','Attendance %'].map(h => <th key={h} style={S.th}>{h}</th>)}</tr>
+                    <tr>{['Student', 'Email', 'Join Time', 'Status', 'Attendance %'].map(h => <th key={h} style={S.th}>{h}</th>)}</tr>
                   </thead>
                   <tbody>
-                    {sessionRegs.length === 0 ? (
+                    {participants.length === 0 ? (
                       <tr><td colSpan={5} style={{ ...S.td, textAlign: 'center', color: '#94A3B8' }}>No participants yet</td></tr>
-                    ) : sessionRegs.map(r => (
-                      <tr key={r.id}>
-                        <td style={S.td}><span style={{ fontWeight: 700 }}>{r.fullName}</span></td>
-                        <td style={S.td}>{r.email}</td>
-                        <td style={S.td}>{r.attendanceStatus === 'Joined' ? '10:05 AM' : '—'}</td>
-                        <td style={S.td}>
-                          <span style={{ background: r.attendanceStatus === 'Joined' || r.attendanceStatus === 'Completed' ? '#D1FAE5' : '#FEF3C7', color: r.attendanceStatus === 'Joined' || r.attendanceStatus === 'Completed' ? '#065F46' : '#92400E', padding: '2px 8px', borderRadius: 999, fontSize: 11, fontWeight: 700 }}>
-                            {r.attendanceStatus || 'Pending'}
-                          </span>
-                        </td>
-                        <td style={S.td}>{r.attendancePct > 0 ? `${r.attendancePct}%` : '—'}</td>
-                      </tr>
-                    ))}
+                    ) : participants.map(p => {
+                      const att = attMap[p._id?.toString()];
+                      const present = att?.attendanceStatus === 'Present' || att?.attendanceStatus === 'Partial';
+                      return (
+                        <tr key={p._id}>
+                          <td style={S.td}><span style={{ fontWeight: 700 }}>{p.fullName}</span></td>
+                          <td style={S.td}>{p.email}</td>
+                          <td style={S.td}>{att?.joinTime ? new Date(att.joinTime).toLocaleTimeString() : '—'}</td>
+                          <td style={S.td}>
+                            <span style={{ background: present ? '#D1FAE5' : '#FEF3C7', color: present ? '#065F46' : '#92400E', padding: '2px 8px', borderRadius: 999, fontSize: 11, fontWeight: 700 }}>
+                              {att?.attendanceStatus || 'Pending'}
+                            </span>
+                          </td>
+                          <td style={S.td}>{att?.attendancePct > 0 ? `${att.attendancePct}%` : '—'}</td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -293,11 +418,22 @@ export default function LiveSessions() {
             <div style={{ textAlign: 'center', color: '#94A3B8' }}>
               <i className="ti ti-video" style={{ fontSize: 48, display: 'block', marginBottom: 12 }} />
               <div style={{ fontSize: 15, fontWeight: 700 }}>Select a session to manage</div>
-              <div style={{ fontSize: 13, marginTop: 4 }}>Click any workshop from the list on the left</div>
+              <div style={{ fontSize: 13, marginTop: 4 }}>Click any session from the list on the left</div>
             </div>
           </div>
         )}
       </div>
+
+      {showSchedule && (
+        <ScheduleModal
+          batches={batches}
+          batchStatus={batchStatus}
+          onClose={() => { setShowSchedule(false); dispatch(clearWSSessionErrors()); }}
+          onSave={handleSaveSession}
+          saving={saveStatus === 'loading'}
+          saveError={saveError}
+        />
+      )}
     </div>
   );
 }
