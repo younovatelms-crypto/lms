@@ -38,6 +38,7 @@ const subscriptionRoutes = require('./routes/courseSubscriptionRoutes');
 const livekitWebhook     = require('./routes/livekitWebhook');
 const sessionCtrl        = require('./controllers/sessionController');
 const workshopRoutes     = require('./routes/workshopRoutes');
+const workshopSessionRoutes = require('./routes/workshopSessionRoutes');
 
 const app    = express();
 const server = http.createServer(app);
@@ -50,7 +51,7 @@ initSocket(server);
 
 // ── Security middleware ───────────────────────────────────────────────────────
 app.use(helmet());
-app.use(cors({ origin: 'http://localhost:3000', credentials: true }));
+app.use(cors({ origin: process.env.FRONTEND_URL || 'http://localhost:3000', credentials: true }));
 
 // ════════════════════════════════════════════════════════════════════════════
 // LIVEKIT WEBHOOK — MUST be mounted BEFORE express.json(), with the raw parser.
@@ -125,6 +126,7 @@ app.use('/api/courses',        courseRoutes);
 app.use('/api/courses_subject', subjectContentRoutes);
 app.use('/api/subscriptions',  subscriptionRoutes);
 app.use('/api/workshops',      workshopRoutes);
+app.use('/api/workshop-sessions', workshopSessionRoutes);
 
 
 // ── 404 catch-all ─────────────────────────────────────────────────────────────

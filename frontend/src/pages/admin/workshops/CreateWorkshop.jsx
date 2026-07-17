@@ -355,9 +355,47 @@ export default function CreateWorkshop() {
           <Field label="Registration Deadline">
             <input type="date" style={input} value={form.registrationDeadline} onChange={(e) => set('registrationDeadline', e.target.value)} />
           </Field>
-          <Field label="Maximum Seats">
-            <input type="number" min={1} style={input} value={form.maxSeats} onChange={(e) => set('maxSeats', Number(e.target.value))} />
+          <Field label="Maximum Seats" required hint="Positive whole number (no decimals, no leading zeros).">
+            {(() => {
+              const raw = form.maxSeats;
+              const s = raw === null || raw === undefined ? String(raw) : String(raw);
+              const trimmed = s.trim();
+              let err = null;
+              if (trimmed === 'null' || trimmed === 'undefined') err = 'Maximum seats is required.';
+              else if (trimmed === '') err = 'Maximum seats is required.';
+              else if (!/^[1-9]\d*$/.test(trimmed)) err = 'Maximum seats must be a positive whole number.';
+
+
+              const showInvalid = err != null;
+              return (
+                <>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    style={{ ...input, borderColor: showInvalid ? '#fca5a5' : '#dbe3ed' }}
+                    value={form.maxSeats === undefined ? '' : String(form.maxSeats)}
+                    onChange={(e) => {
+                      // Store raw string to allow exact validation rules (no reliance on input type)
+                      set('maxSeats', e.target.value);
+                    }}
+                    onBlur={() => {
+                      // Optional: normalize when valid
+                      const t = String(form.maxSeats ?? '').trim();
+                      if (/^[1-9]\d*$/.test(t)) set('maxSeats', Number(t));
+                    }}
+                    onKeyDown={(e) => {
+                      // Prevent spaces from being entered
+                      if (e.key === ' ') e.preventDefault();
+                    }}
+                  />
+                  {showInvalid && (
+                    <div style={{ marginTop: 6, fontSize: 12, color: '#DC2626', fontWeight: 750 }}>{err}</div>
+                  )}
+                </>
+              );
+            })()}
           </Field>
+
         </div>
 
         <Field label="Workshop Banner Upload" hint="UI-only: file selection only.">

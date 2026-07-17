@@ -77,10 +77,35 @@ function WorkshopForm({ initial, onClose, onSave, saving }) {
   const [form, setForm] = useState(initial || defaultForm);
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
 
+  const MAX_SEATS_ERR = 'Maximum seats must be a positive whole number (no zero, no decimals, no leading zeros).';
+
+  const validateMaxSeats = (raw) => {
+    if (raw === null || raw === undefined) return MAX_SEATS_ERR;
+
+    // Trim whitespace and convert to string for strict checking
+    const s = String(raw).trim();
+    if (!s) return MAX_SEATS_ERR; // empty / spaces only
+
+    // Reject negative, decimals, non-digits, and leading zeros like 045
+    // Allowed: 1, 2, 50, 100, 999, ...
+    if (!/^[1-9]\d*$/.test(s)) return MAX_SEATS_ERR;
+
+    return null;
+  };
+
   const handleSave = (status) => {
     if (!form.title.trim()) { alert('Workshop title is required'); return; }
     if (!form.date) { alert('Workshop date is required'); return; }
-    onSave({ ...form, status });
+
+    const seatsErr = validateMaxSeats(form.maxSeats);
+    if (seatsErr) {
+      alert(seatsErr);
+      return;
+    }
+
+    // Ensure stored value is a number (safe due to regex validation)
+    const maxSeats = Number(String(form.maxSeats).trim());
+    onSave({ ...form, maxSeats, status });
   };
 
   return (
@@ -150,8 +175,14 @@ function WorkshopForm({ initial, onClose, onSave, saving }) {
           <Field label="Duration (minutes)" required>
             <input style={S.input} type="number" min={30} max={300} value={form.duration} onChange={e => set('duration', Number(e.target.value))} />
           </Field>
-          <Field label="Maximum Seats" required>
-            <input style={S.input} type="number" min={1} value={form.maxSeats} onChange={e => set('maxSeats', Number(e.target.value))} />
+          <Field label="Maximum Seats" required hint={validateMaxSeats(form.maxSeats) ? validateMaxSeats(form.maxSeats) : ''}>
+            <input
+              style={S.input}
+              inputMode="numeric"
+              value={form.maxSeats}
+              onChange={(e) => set('maxSeats', e.target.value)}
+              placeholder="e.g. 100"
+            />
           </Field>
         </div>
       </div>

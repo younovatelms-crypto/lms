@@ -6,7 +6,7 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 import axios from 'axios';
 
-const API = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080';
+const API = process.env.REACT_APP_API_BASE_URL || 'http://localhost:8080';
 
 // ─── Auth header helper ───────────────────────────────────────────────────────
 const authHeader = (getState) => ({

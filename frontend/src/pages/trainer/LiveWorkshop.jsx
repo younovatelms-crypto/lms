@@ -2,66 +2,102 @@ import React, { useEffect, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import {
   fetchTrainerWorkshops,
-  fetchParticipants,
   startWorkshop,
   endWorkshop,
   setSelectedWorkshop,
+  clearLiveConnection,
   selectTrainerWorkshops,
   selectWorkshopsStatus,
-  selectWorkshopParticipants,
   selectWorkshopActionStatus,
   selectWorkshopActionError,
   selectSelectedWorkshopId,
+  selectLiveConnection,
   clearActionError,
 } from '../../features/Trainer/trainerWorkshopSlice';
+import {
+  fetchWorkshopSessions,
+  fetchSessionParticipants,
+  selectWorkshopSessions,
+  selectWSSessionStatus,
+  selectWSParticipants,
+} from '../../features/workshops/workshopSessionsSlice';
+import LiveRoom from '../../components/live/LiveRoom';
 import { C, S, Pill, Spinner, Empty, PageHeader, StatusBadge, fmtDate, WorkshopSelector } from './workshopShared';
 
 const CSS = `@keyframes spin{to{transform:rotate(360deg)}} @keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}} .ws-btn:hover{opacity:.85}`;
 
 export default function LiveWorkshop() {
-  const dispatch     = useDispatch();
-  const workshops    = useSelector(selectTrainerWorkshops);
-  const wsStatus     = useSelector(selectWorkshopsStatus);
-  const actionStatus = useSelector(selectWorkshopActionStatus);
-  const actionError  = useSelector(selectWorkshopActionError);
-  const selectedId   = useSelector(selectSelectedWorkshopId);
+  const dispatch      = useDispatch();
+  const workshops     = useSelector(selectTrainerWorkshops);
+  const wsStatus      = useSelector(selectWorkshopsStatus);
+  const actionStatus  = useSelector(selectWorkshopActionStatus);
+  const actionError   = useSelector(selectWorkshopActionError);
+  const selectedId    = useSelector(selectSelectedWorkshopId);
+  const liveConn      = useSelector(selectLiveConnection);
 
-  const [announcement, setAnnouncement] = useState('');
+  // Workshop sessions fetched from /api/workshop-sessions
+  const allSessions   = useSelector(selectWorkshopSessions);
+  const sessionsStatus = useSelector(selectWSSessionStatus);
+
+  const [announcement, setAnnouncement]   = useState('');
   const [announcements, setAnnouncements] = useState([]);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied]               = useState(false);
 
   const selected = workshops.find(w => w._id === selectedId) || workshops[0] || null;
-  const participants = useSelector(selectWorkshopParticipants(selected?._id));
 
+  // Find the scheduled/live session for the selected workshop batch
+  const batchId = selected?.batchId;
+  const workshopSession = allSessions.find(s => {
+    const sid = s.workshopBatchId?._id || s.workshopBatchId;
+    return sid && batchId && sid.toString() === batchId.toString();
+  }) || null;
+
+  const sessionId = workshopSession?._id;
+  const participants = useSelector(selectWSParticipants(sessionId));
+
+  // Load workshops on mount
   useEffect(() => {
     dispatch(fetchTrainerWorkshops());
   }, [dispatch]);
 
+  // When a workshop is selected, load its sessions and participants
   useEffect(() => {
-    if (selected?._id) {
-      dispatch(fetchParticipants(selected._id));
-      if (!selectedId) dispatch(setSelectedWorkshop(selected._id));
-    }
-  }, [selected?._id, dispatch]);
+    if (!selected?._id) return;
+    if (!selectedId) dispatch(setSelectedWorkshop(selected._id));
+    // Fetch sessions scoped to this trainer (backend filters by trainerId)
+    dispatch(fetchWorkshopSessions());
+  }, [selected?._id, dispatch]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (sessionId) dispatch(fetchSessionParticipants(sessionId));
+  }, [sessionId, dispatch]);
 
   const handleSelect = (id) => {
     dispatch(setSelectedWorkshop(id));
-    dispatch(fetchParticipants(id));
   };
 
   const handleStart = () => {
-    if (!selected) return;
-    dispatch(startWorkshop(selected._id));
+    if (!sessionId) return;
+    dispatch(startWorkshop(sessionId));
   };
 
   const handleEnd = () => {
-    if (!selected) return;
-    dispatch(endWorkshop(selected._id));
+    if (!sessionId) return;
+    dispatch(endWorkshop(sessionId));
+  };
+
+  const handleLeave = () => {
+    dispatch(clearLiveConnection());
   };
 
   const copyLink = () => {
-    const link = selected?.meetingLink || `https://meet.youva.in/workshop-${selected?._id}`;
-    navigator.clipboard?.writeText(link).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); });
+    const link = liveConn?.roomName
+      ? `${window.location.origin}/trainer/workshops/live`
+      : `https://meet.youva.in/workshop-${selected?._id}`;
+    navigator.clipboard?.writeText(link).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    });
   };
 
   const postAnnouncement = () => {
@@ -70,12 +106,26 @@ export default function LiveWorkshop() {
     setAnnouncement('');
   };
 
-  const isLive      = selected?.status === 'Live';
-  const canStart    = selected && ['Published', 'Draft'].includes(selected.status);
-  const meetingLink = selected?.meetingLink || (selected ? `https://meet.youva.in/workshop-${selected._id}` : '');
+  const sessionStatus = workshopSession?.status || selected?.status || '';
+  const isLive        = sessionStatus === 'live';
+  const canStart      = sessionId && ['scheduled'].includes(sessionStatus);
 
   const joined    = participants.filter(p => p.attendance?.attendanceStatus === 'Present' || p.attendance?.attendanceStatus === 'Partial');
   const notJoined = participants.filter(p => !p.attendance || p.attendance?.attendanceStatus === 'Absent');
+
+  // If we have a live connection, render the LiveKit room
+  if (liveConn?.token && liveConn?.url) {
+    return (
+      <LiveRoom
+        token={liveConn.token}
+        serverUrl={liveConn.url}
+        canPublish={true}
+        title={workshopSession?.title || selected?.title || 'Live Workshop'}
+        identityName="Trainer"
+        onLeave={handleLeave}
+      />
+    );
+  }
 
   return (
     <div style={S.page}>
@@ -99,27 +149,42 @@ export default function LiveWorkshop() {
                       <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#dc2626', animation: 'pulse 1s infinite' }} /> LIVE
                     </span>
                   )}
-                  <StatusBadge status={selected.status} />
+                  <StatusBadge status={sessionStatus || selected.status} />
                   <Pill bg="#f1f5f9" color="#475569">{selected.mode}</Pill>
-                  <Pill bg="#f1f5f9" color="#475569">{selected.duration} min</Pill>
+                  {workshopSession && (
+                    <Pill bg="#f1f5f9" color="#475569">{workshopSession.durationMinutes} min</Pill>
+                  )}
                 </div>
-                <h2 style={{ fontSize: '1.2rem', fontWeight: 800, color: C.text1, margin: '0 0 4px' }}>{selected.title}</h2>
+                <h2 style={{ fontSize: '1.2rem', fontWeight: 800, color: C.text1, margin: '0 0 4px' }}>
+                  {workshopSession?.title || selected.title}
+                </h2>
                 <div style={{ fontSize: '0.82rem', color: C.text3 }}>
-                  {selected.trainerId?.name || 'Trainer'} · {fmtDate(selected.date)} · {selected.time}
+                  {selected.trainerId?.name || 'Trainer'} · {fmtDate(workshopSession?.scheduledAt || selected.date)}
                 </div>
+                {!sessionId && sessionsStatus !== 'loading' && (
+                  <div style={{ marginTop: 8, fontSize: '0.78rem', color: '#d97706', background: '#fef3c7', border: '1px solid #fde68a', borderRadius: 6, padding: '6px 10px' }}>
+                    ⚠ No session scheduled for this batch yet. Ask admin to schedule one.
+                  </div>
+                )}
               </div>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 {canStart && (
                   <button style={S.btnGreen} onClick={handleStart} disabled={actionStatus === 'loading'} className="ws-btn">
                     <i className="ti ti-player-play" style={{ fontSize: 14 }} />
-                    {actionStatus === 'loading' ? 'Starting…' : 'Start Session'}
+                    {actionStatus === 'loading' ? 'Starting…' : 'Go Live'}
                   </button>
                 )}
                 {isLive && (
-                  <button style={S.btnRed} onClick={handleEnd} disabled={actionStatus === 'loading'} className="ws-btn">
-                    <i className="ti ti-player-stop" style={{ fontSize: 14 }} />
-                    {actionStatus === 'loading' ? 'Ending…' : 'End Session'}
-                  </button>
+                  <>
+                    <button style={S.btnPri} onClick={handleStart} disabled={actionStatus === 'loading'} className="ws-btn">
+                      <i className="ti ti-video" style={{ fontSize: 14 }} />
+                      Enter Room
+                    </button>
+                    <button style={S.btnRed} onClick={handleEnd} disabled={actionStatus === 'loading'} className="ws-btn">
+                      <i className="ti ti-player-stop" style={{ fontSize: 14 }} />
+                      {actionStatus === 'loading' ? 'Ending…' : 'End Session'}
+                    </button>
+                  </>
                 )}
                 <button style={S.btnGhost} onClick={copyLink} className="ws-btn">
                   <i className={`ti ti-${copied ? 'check' : 'copy'}`} style={{ fontSize: 13 }} />
@@ -135,29 +200,13 @@ export default function LiveWorkshop() {
               </div>
             )}
 
-            {/* Meeting Link */}
-            <div style={{ marginTop: 16, padding: '12px 14px', background: '#f8fafc', borderRadius: 8, border: `1px solid ${C.border}` }}>
-              <div style={{ fontSize: '0.7rem', fontWeight: 700, color: C.text4, textTransform: 'uppercase', letterSpacing: '0.7px', marginBottom: 6 }}>Meeting Link</div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span style={{ flex: 1, fontSize: '0.84rem', color: C.text2, fontFamily: 'monospace', wordBreak: 'break-all' }}>{meetingLink}</span>
-                <button style={S.btnGhost} onClick={copyLink} className="ws-btn">
-                  <i className={`ti ti-${copied ? 'check' : 'copy'}`} style={{ fontSize: 13 }} />
-                </button>
-                {meetingLink.startsWith('http') && (
-                  <a href={meetingLink} target="_blank" rel="noreferrer" style={{ ...S.btnPri, textDecoration: 'none' }}>
-                    <i className="ti ti-external-link" style={{ fontSize: 13 }} /> Open
-                  </a>
-                )}
-              </div>
-            </div>
-
             {/* Stats row */}
             <div style={{ display: 'flex', gap: 24, marginTop: 16, flexWrap: 'wrap' }}>
               {[
-                { label: 'Registered',  value: participants.length,  color: C.accent },
-                { label: 'Joined',      value: joined.length,        color: '#16a34a' },
-                { label: 'Not Joined',  value: notJoined.length,     color: '#d97706' },
-                { label: 'Duration',    value: `${selected.duration} min`, color: C.text3 },
+                { label: 'Registered', value: participants.length,       color: C.accent  },
+                { label: 'Joined',     value: joined.length,             color: '#16a34a' },
+                { label: 'Not Joined', value: notJoined.length,          color: '#d97706' },
+                { label: 'Duration',   value: `${workshopSession?.durationMinutes || '—'} min`, color: C.text3 },
               ].map(stat => (
                 <div key={stat.label} style={{ textAlign: 'center' }}>
                   <div style={{ fontSize: '1.4rem', fontWeight: 800, color: stat.color }}>{stat.value}</div>
@@ -167,7 +216,7 @@ export default function LiveWorkshop() {
             </div>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16 }}>
 
             {/* Participants */}
             <div style={{ ...S.card, padding: 0, overflow: 'hidden' }}>
@@ -185,11 +234,11 @@ export default function LiveWorkshop() {
                     <div key={p._id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 16px', borderBottom: `1px solid #f3f4f6` }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                         <div style={{ width: 32, height: 32, borderRadius: '50%', background: C.accent, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: '0.8rem', fontWeight: 700, flexShrink: 0 }}>
-                          {(p.studentId?.name || 'S')[0].toUpperCase()}
+                          {(p.fullName || 'S')[0].toUpperCase()}
                         </div>
                         <div>
-                          <div style={{ fontSize: '0.84rem', fontWeight: 600, color: C.text1 }}>{p.studentId?.name || '—'}</div>
-                          <div style={{ fontSize: '0.72rem', color: C.text4 }}>{p.studentId?.email}</div>
+                          <div style={{ fontSize: '0.84rem', fontWeight: 600, color: C.text1 }}>{p.fullName || '—'}</div>
+                          <div style={{ fontSize: '0.72rem', color: C.text4 }}>{p.email}</div>
                         </div>
                       </div>
                       <span style={{ background: isPresent ? '#dcfce7' : '#f3f4f6', color: isPresent ? '#15803d' : C.text4, padding: '2px 8px', borderRadius: 99, fontSize: '0.71rem', fontWeight: 700 }}>
