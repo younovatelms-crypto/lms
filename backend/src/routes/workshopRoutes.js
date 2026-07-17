@@ -37,9 +37,11 @@ router.get('/', async (req, res) => {
       data: { workshops, meta: { total, page: Number(page), limit: Number(limit), pages: Math.ceil(total / Number(limit)) } },
     });
   } catch (err) {
-    return res.status(500).json({ success: false, message: err.message });
+    const statusCode = err?.statusCode || 500;
+    return res.status(statusCode).json({ success: false, message: err.message || 'Server error' });
   }
 });
+
 
 // ── Registration validation helpers ─────────────────────────────────────────
 const REG_PHONE_RE = /^[6-9]\d{9}$/;
@@ -622,6 +624,7 @@ router.post('/', protect, authorize('admin'), async (req, res) => {
     if (!date)  return res.status(400).json({ success: false, message: 'date is required' });
 
     let resolvedTrainerId = req.body.trainerId || req.user._id;
+
     if (!isValidId(resolvedTrainerId)) resolvedTrainerId = req.user._id;
 
     let trainerName = req.body.trainerName || '';
@@ -630,8 +633,28 @@ router.post('/', protect, authorize('admin'), async (req, res) => {
       trainerName = trainer?.name || '';
     }
 
-    const maxSeats    = Number(req.body.maxSeats) || 100;
+    const maxSeats = (function validateAndParseMaxSeats(raw) {
+      if (raw === null || raw === undefined) {
+        throw Object.assign(new Error('Maximum seats must be a positive whole number.'), { statusCode: 400 });
+      }
+
+      const s = String(raw).trim();
+      if (!s) {
+        throw Object.assign(new Error('Maximum seats must be a positive whole number.'), { statusCode: 400 });
+      }
+
+      // Strict: positive whole integer without leading zeros
+      // Valid examples: 1,2,50,100,999, ...
+      // Invalid: 0, negative, decimals, 045, strings
+      if (!/^[1-9]\d*$/.test(s)) {
+        throw Object.assign(new Error('Maximum seats must be a positive whole number.'), { statusCode: 400 });
+      }
+
+      return Number(s);
+    })(req.body.maxSeats);
+
     const isPublished = req.body.status === 'Published';
+
 
     const workshop = await Workshop.create({
       ...req.body,
@@ -687,10 +710,22 @@ router.put('/:id', protect, authorize('admin'), async (req, res) => {
     if (updates.status === 'Published') { updates.published = true; updates.registrationOpen = true; }
     if (updates.status === 'Archived' || updates.status === 'Cancelled') { updates.published = false; updates.registrationOpen = false; }
 
-    if (updates.maxSeats && Number(updates.maxSeats) !== existing.maxSeats) {
-      const diff = Number(updates.maxSeats) - existing.maxSeats;
-      updates.availableSeats = Math.max(0, existing.availableSeats + diff);
+    if (updates.maxSeats !== undefined) {
+      const s = String(updates.maxSeats).trim();
+      if (!s || !/^[1-9]\d*$/.test(s)) {
+        return res.status(400).json({ success: false, message: 'Maximum seats must be a positive whole number.' });
+      }
+
+      const nextMaxSeats = Number(s);
+
+      if (nextMaxSeats !== existing.maxSeats) {
+        const diff = nextMaxSeats - existing.maxSeats;
+        updates.availableSeats = Math.max(0, existing.availableSeats + diff);
+      }
+
+      updates.maxSeats = nextMaxSeats;
     }
+
 
     if (updates.trainerId && updates.trainerId !== String(existing.trainerId)) {
       const trainer = await User.findById(updates.trainerId).select('name').lean();

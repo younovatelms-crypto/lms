@@ -14,8 +14,13 @@ workshopRegistrationSchema.index({ workshopId: 1, studentId: 1 }, { unique: true
 
 // ── WorkshopAttendance ────────────────────────────────────────────────────────
 const workshopAttendanceSchema = new mongoose.Schema({
-  workshopId:       { type: mongoose.Schema.Types.ObjectId, ref: 'Workshop', required: true },
-  studentId:        { type: mongoose.Schema.Types.ObjectId, ref: 'User',     required: true },
+  // sessionId scopes the record to a specific Workshop Session (Session model).
+  // workshopBatchId is denormalised for batch-level queries.
+  // workshopId is kept for legacy compatibility with older records.
+  sessionId:        { type: mongoose.Schema.Types.ObjectId, ref: 'Session' },
+  workshopBatchId:  { type: mongoose.Schema.Types.ObjectId, ref: 'WorkshopBatch' },
+  workshopId:       { type: mongoose.Schema.Types.ObjectId, ref: 'Workshop' },
+  studentId:        { type: mongoose.Schema.Types.ObjectId, required: true },  // WorkshopPublicRegistration _id
   joinTime:         { type: Date },
   leaveTime:        { type: Date },
   attendanceStatus: { type: String, enum: ['Present', 'Absent', 'Late', 'Partial'], default: 'Absent' },
@@ -24,7 +29,10 @@ const workshopAttendanceSchema = new mongoose.Schema({
   markedBy:         { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
 }, { timestamps: true });
 
-workshopAttendanceSchema.index({ workshopId: 1, studentId: 1 }, { unique: true });
+// Unique per session + participant (session-scoped attendance)
+workshopAttendanceSchema.index({ sessionId: 1, studentId: 1 }, { unique: true, sparse: true });
+workshopAttendanceSchema.index({ workshopBatchId: 1, studentId: 1 });
+workshopAttendanceSchema.index({ workshopId: 1, studentId: 1 });
 
 // ── WorkshopResource ──────────────────────────────────────────────────────────
 const workshopResourceSchema = new mongoose.Schema({

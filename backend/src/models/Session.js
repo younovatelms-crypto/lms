@@ -7,9 +7,19 @@ const sessionSchema = new mongoose.Schema({
   title:       { type: String, required: true, trim: true, maxlength: 200 },
   description: { type: String, default: '', trim: true },
 
+  // ── Context: LMS or WORKSHOP ────────────────────────────────────────────
+  // sessionType distinguishes LMS sessions (linked to Batch) from Workshop
+  // sessions (linked to WorkshopBatch). Defaults to 'LMS' so all existing
+  // sessions remain unchanged.
+  sessionType: { type: String, enum: ['LMS', 'WORKSHOP'], default: 'LMS', index: true },
+
   // batchId is now OPTIONAL — a session can target a whole batch
   // and/or individually-enrolled trainees.
   batchId:     { type: mongoose.Schema.Types.ObjectId, ref: 'Batch', index: true },
+
+  // workshopBatchId — only set when sessionType === 'WORKSHOP'.
+  // Stored separately so Mongoose ref validation for Batch is never violated.
+  workshopBatchId: { type: mongoose.Schema.Types.ObjectId, ref: 'WorkshopBatch', index: true },
 
   // who runs it
   trainerId:   { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
@@ -84,6 +94,7 @@ sessionSchema.methods.isParticipant = function (userId) {
 };
 
 sessionSchema.index({ batchId: 1, scheduledAt: -1 });
+sessionSchema.index({ workshopBatchId: 1, scheduledAt: -1 });
 sessionSchema.index({ trainerId: 1, status: 1 });
 sessionSchema.index({ trainees: 1, scheduledAt: -1 });
 

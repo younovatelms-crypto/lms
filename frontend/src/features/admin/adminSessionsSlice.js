@@ -22,7 +22,7 @@ import axios from 'axios';
 
 //const API = String(process.env.REACT_APP_API_BASE_URL || '').replace(/\/+$/, '');
 
-const API = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080';
+const API = process.env.REACT_APP_API_BASE_URL || 'http://localhost:8080';
 
 const authHeader = (getState) => {
   const token = getState().auth?.token || '';
