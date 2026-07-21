@@ -11,6 +11,14 @@
 - Reuses existing User if email already exists in Users collection
 - Sets userId in WorkshopPublicRegistration
 - Adds userId to WorkshopBatch.students
+- **BUG FIX (2025):** Fixed data integrity issues in PUT /admin/registrations/:id:
+  - Replaced blind `{ ...req.body }` spread with whitelist of allowed fields (`['registrationStatus']`)
+  - Added user persistence verification after `User.create()` — queries back to confirm document was written
+  - Added rollback cleanup (User.findByIdAndDelete) if verification fails
+  - Added per-batch error handling in student sync loop with logging instead of silent failure
+  - Added explicit error handling for duplicate key (11000) and ValidationError
+  - Added isActive reactivation for existing deactivated users
+  - Removed unnecessary `.lean()` re-fetch that could return null between create and findById
 
 ### ✅ Step 3: Trainer Authorization Guards (trainerWorkshopRoutes.js)
 - All endpoints already filter by trainerId (req.user._id)
