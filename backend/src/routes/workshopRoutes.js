@@ -630,7 +630,10 @@ router.post('/', protect, authorize('admin'), async (req, res) => {
       trainerName = trainer?.name || '';
     }
 
-    const maxSeats    = Number(req.body.maxSeats) || 100;
+    const rawSeats = String(req.body.maxSeats ?? '').trim();
+    if (!rawSeats || !/^[1-9]\d*$/.test(rawSeats))
+      return res.status(400).json({ success: false, message: 'Maximum seats must be a positive whole number.' });
+    const maxSeats = Number(rawSeats);
     const isPublished = req.body.status === 'Published';
 
     const workshop = await Workshop.create({
