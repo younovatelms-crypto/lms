@@ -19,7 +19,12 @@ const User     = require('../models/User');
 
   const existing = await Workshop.countDocuments();
   if (existing > 0) {
-    console.log(`ℹ️   ${existing} workshops already exist — deleting and reseeding`);
+    console.log(`ℹ️   ${existing} workshops already exist — skipping seed (use --force to reseed)`);
+    if (!process.argv.includes('--force')) {
+      await mongoose.disconnect();
+      process.exit(0);
+    }
+    console.log('⚠️   --force flag detected — reseeding workshops only (users/batches untouched)');
     await Workshop.deleteMany({});
   }
 

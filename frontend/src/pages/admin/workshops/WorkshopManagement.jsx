@@ -96,25 +96,13 @@ function WorkshopForm({ initial, onClose, onSave, saving }) {
   const handleSave = (status) => {
     if (!form.title.trim()) { alert('Workshop title is required'); return; }
     if (!form.date) { alert('Workshop date is required'); return; }
-<<<<<<< HEAD
-
     const seatsErr = validateMaxSeats(form.maxSeats);
     if (seatsErr) {
       alert(seatsErr);
       return;
     }
-
-    // Ensure stored value is a number (safe due to regex validation)
     const maxSeats = Number(String(form.maxSeats).trim());
     onSave({ ...form, maxSeats, status });
-=======
-    const rawSeats = String(form.maxSeats ?? '').trim();
-    if (!rawSeats || !/^[1-9]\d*$/.test(rawSeats)) {
-      alert('Maximum seats must be a positive whole number (e.g. 1, 50, 200).');
-      return;
-    }
-    onSave({ ...form, maxSeats: Number(rawSeats), status });
->>>>>>> c24a38caf0d22e49c66bacc5d2d68275e1afc0e3
   };
 
   return (
@@ -184,7 +172,6 @@ function WorkshopForm({ initial, onClose, onSave, saving }) {
           <Field label="Duration (minutes)" required>
             <input style={S.input} type="number" min={30} max={300} value={form.duration} onChange={e => set('duration', Number(e.target.value))} />
           </Field>
-<<<<<<< HEAD
           <Field label="Maximum Seats" required hint={validateMaxSeats(form.maxSeats) ? validateMaxSeats(form.maxSeats) : ''}>
             <input
               style={S.input}
@@ -193,10 +180,6 @@ function WorkshopForm({ initial, onClose, onSave, saving }) {
               onChange={(e) => set('maxSeats', e.target.value)}
               placeholder="e.g. 100"
             />
-=======
-          <Field label="Maximum Seats" required>
-            <input style={S.input} type="text" inputMode="numeric" value={form.maxSeats} onChange={e => set('maxSeats', e.target.value)} placeholder="e.g. 50" />
->>>>>>> c24a38caf0d22e49c66bacc5d2d68275e1afc0e3
           </Field>
         </div>
       </div>

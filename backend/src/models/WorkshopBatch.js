@@ -6,6 +6,8 @@ const workshopBatchSchema = new mongoose.Schema({
   batchName:       { type: String, required: true, trim: true },
   batchCode:       { type: String, required: true, trim: true },
   registrationIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'WorkshopPublicRegistration' }],
+  // students holds User ObjectId refs for login-enabled participants (set on approval)
+  students:        [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
   trainer:         { type: String, default: '', trim: true },
   trainerId:       { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
   assignedBy:      { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },

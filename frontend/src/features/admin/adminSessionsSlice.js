@@ -46,13 +46,14 @@ const errMsg = (err, fallback) =>
 // ═══════════════════════════════════════════════════════════════════════════════
 
 // GET /api/sessions  → { success, sessions, total, page }
+// Passes sessionType=LMS to ensure Workshop sessions are never returned.
 export const fetchAdminSessions = createAsyncThunk(
   'adminSessions/fetchAdminSessions',
   async (_, { getState, rejectWithValue }) => {
     try {
       const { data } = await axios.get(`${API}/api/sessions`, {
         ...authHeader(getState),
-        params: { limit: 200 },
+        params: { limit: 200, sessionType: 'LMS' },
       });
       return asArray(data, 'sessions');
     } catch (err) {
@@ -84,7 +85,7 @@ export const createSession = createAsyncThunk(
   'adminSessions/createSession',
   async (payload, { getState, rejectWithValue }) => {
     try {
-      const { data } = await axios.post(`${API}/api/sessions`, payload, authHeader(getState));
+      const { data } = await axios.post(`${API}/api/sessions`, { ...payload, sessionType: 'LMS' }, authHeader(getState));
       return oneSession(data);
     } catch (err) {
       return rejectWithValue(errMsg(err, 'Could not create the session'));

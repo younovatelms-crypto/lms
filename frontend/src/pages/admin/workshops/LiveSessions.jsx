@@ -1,9 +1,5 @@
-<<<<<<< HEAD
 import React, { useEffect, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-=======
-import React, { useState } from 'react';
->>>>>>> c24a38caf0d22e49c66bacc5d2d68275e1afc0e3
 import {
   fetchWorkshopSessions,
   fetchWorkshopBatchesForSchedule,
@@ -154,7 +150,6 @@ function ScheduleModal({ batches, batchStatus, onClose, onSave, saving, saveErro
 }
 
 export default function LiveSessions() {
-<<<<<<< HEAD
   const dispatch = useDispatch();
 
   const sessions     = useSelector(selectWorkshopSessions);
@@ -165,8 +160,6 @@ export default function LiveSessions() {
   const saveStatus   = useSelector(selectWSSaveStatus);
   const saveError    = useSelector(selectWSSaveError);
 
-=======
->>>>>>> c24a38caf0d22e49c66bacc5d2d68275e1afc0e3
   const [selectedSession, setSelectedSession] = useState(null);
   const [showSchedule, setShowSchedule]       = useState(false);
   const [announcement, setAnnouncement]       = useState('');

@@ -2,10 +2,15 @@
 const express  = require('express');
 const mongoose = require('mongoose');
 const Workshop = require('../models/Workshop');
-const { WorkshopPublicRegistration } = require('../models/WorkshopModels');
+const {
+  WorkshopPublicRegistration,
+  WorkshopAttendance,
+  WorkshopCertificate,
+} = require('../models/WorkshopModels');
 const WorkshopBatch = require('../models/WorkshopBatch');
 const User     = require('../models/User');
 const { protect, authorize } = require('../middleware/auth');
+const crypto = require('crypto');
 
 const router = express.Router();
 const isValidId = (id) => mongoose.Types.ObjectId.isValid(id);
@@ -307,19 +312,64 @@ router.get('/admin/registrations', protect, authorize('admin'), async (req, res)
 });
 
 // PUT /api/workshops/admin/registrations/:id (MUST be before /:id)
+// When approving (registrationStatus === 'Approved'), auto-creates or reuses a User account.
 router.put('/admin/registrations/:id', protect, authorize('admin'), async (req, res) => {
   try {
     if (!isValidId(req.params.id))
       return res.status(400).json({ success: false, message: 'Invalid ID' });
 
-    const reg = await WorkshopPublicRegistration.findByIdAndUpdate(
+    const reg = await WorkshopPublicRegistration.findById(req.params.id).lean();
+    if (!reg) return res.status(404).json({ success: false, message: 'Registration not found' });
+
+    const updateData = { ...req.body };
+
+    // ── Approval flow with auto user creation ─────────────────────────────
+    if (updateData.registrationStatus === 'Approved' && reg.registrationStatus !== 'Approved') {
+      // Step 1: Check Users collection by email
+      let user = await User.findOne({ email: reg.email }).lean();
+
+      if (!user) {
+        // Step 2: Auto-create trainee account with temporary password
+        const tempPassword = crypto.randomBytes(4).toString('hex') + 'Tmp@1'; // e.g. "a1b2c3d4Tmp@1"
+        user = await User.create({
+          name:                reg.fullName,
+          email:               reg.email,
+          password:            tempPassword,
+          role:                'trainee',
+          phone:               reg.phone || '',
+          isActive:            true,
+          isTemporaryPassword: true,
+        });
+        // Fetch the created user as lean object
+        user = await User.findById(user._id).lean();
+        // Note: tempPassword is not returned to client (security) — user must use forgot-password
+      }
+
+      // Step 3: Save userId into WorkshopPublicRegistration
+      updateData.userId = user._id;
+
+      // Step 4: Find any WorkshopBatch for this workshop and add userId to students
+      const batches = await WorkshopBatch.find({ workshopId: reg.workshopId }).lean();
+      for (const batch of batches) {
+        const alreadyInBatch = (batch.students || []).some(
+          s => s.toString() === user._id.toString()
+        );
+        if (!alreadyInBatch) {
+          await WorkshopBatch.findByIdAndUpdate(batch._id, {
+            $addToSet: { students: user._id },
+          });
+        }
+      }
+    }
+
+    const updated = await WorkshopPublicRegistration.findByIdAndUpdate(
       req.params.id,
-      { $set: req.body },
+      { $set: updateData },
       { new: true, runValidators: true }
     ).populate('workshopId', 'title date');
 
-    if (!reg) return res.status(404).json({ success: false, message: 'Registration not found' });
-    return res.json({ success: true, data: reg });
+    if (!updated) return res.status(404).json({ success: false, message: 'Registration not found' });
+    return res.json({ success: true, data: updated });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
   }
@@ -633,33 +683,17 @@ router.post('/', protect, authorize('admin'), async (req, res) => {
       trainerName = trainer?.name || '';
     }
 
-<<<<<<< HEAD
     const maxSeats = (function validateAndParseMaxSeats(raw) {
       if (raw === null || raw === undefined) {
         throw Object.assign(new Error('Maximum seats must be a positive whole number.'), { statusCode: 400 });
       }
-
       const s = String(raw).trim();
-      if (!s) {
+      if (!s || !/^[1-9]\d*$/.test(s)) {
         throw Object.assign(new Error('Maximum seats must be a positive whole number.'), { statusCode: 400 });
       }
-
-      // Strict: positive whole integer without leading zeros
-      // Valid examples: 1,2,50,100,999, ...
-      // Invalid: 0, negative, decimals, 045, strings
-      if (!/^[1-9]\d*$/.test(s)) {
-        throw Object.assign(new Error('Maximum seats must be a positive whole number.'), { statusCode: 400 });
-      }
-
       return Number(s);
     })(req.body.maxSeats);
 
-=======
-    const rawSeats = String(req.body.maxSeats ?? '').trim();
-    if (!rawSeats || !/^[1-9]\d*$/.test(rawSeats))
-      return res.status(400).json({ success: false, message: 'Maximum seats must be a positive whole number.' });
-    const maxSeats = Number(rawSeats);
->>>>>>> c24a38caf0d22e49c66bacc5d2d68275e1afc0e3
     const isPublished = req.body.status === 'Published';
 
 

@@ -17,9 +17,13 @@ const { emitToRole, emitToUser } = require('../services/socketService');
 // ════════════════════════════════════════════════════════════════════
 // Basic CRUD (unchanged behaviour, kept for completeness)
 // ════════════════════════════════════════════════════════════════════
+
+// LMS-only filter — same logic as sessionRoutes.js
+const LMS_FILTER = { $or: [{ sessionType: 'LMS' }, { sessionType: { $exists: false } }, { sessionType: null }] };
+
 const getSessions = async (req, res) => {
   const { status, batchId, limit = 50, page = 1 } = req.query;
-  const filter = {};
+  const filter = { ...LMS_FILTER };
   if (req.user.role === 'trainer') filter.trainerId = req.user._id;
   if (req.user.role === 'trainee') filter.batchId  = { $in: req.user.batchIds || [] };
   if (status)  filter.status  = status;
@@ -45,7 +49,8 @@ const getSessionById = async (req, res) => {
 };
 
 const createSession = async (req, res) => {
-  const session = await Session.create({ ...req.body, trainerId: req.user._id });
+  // Always stamp sessionType: 'LMS' so Workshop sessions never appear here
+  const session = await Session.create({ ...req.body, sessionType: 'LMS', trainerId: req.user._id });
   await session.populate('trainerId', 'name avatar');
   emitToRole('trainer', 'notification', { type: 'info', message: `New session: ${session.title}` });
   res.status(201).json({ success: true, session });

@@ -4,6 +4,7 @@ const Session    = require('../models/Session');
 const Assignment = require('../models/Assignment');
 const Attendance = require('../models/Attendance');
 const Batch      = require('../models/Batch');
+const WorkshopBatch = require('../models/WorkshopBatch');
 const User       = require('../models/User');
 const { protect, authorize } = require('../middleware/auth');
 const sessionCtrl = require('../controllers/sessionController');
@@ -11,34 +12,91 @@ const sessionCtrl = require('../controllers/sessionController');
 const router = express.Router();
 router.use(protect, authorize('trainer'));
 
-// ─── LIVE: POST /api/trainer/sessions/:id/start  (Go Live → publish token) ─────
-// Returns { token, url, roomName, role:'trainer', session }. The frontend hands
-// token+url straight to <LiveRoom canPublish />.
+// LMS-only filter — never return WORKSHOP sessions from LMS endpoints
+const LMS_FILTER = { $or: [{ sessionType: 'LMS' }, { sessionType: { $exists: false } }, { sessionType: null }] };
+
+// POST /api/trainer/sessions/:id/start  (Go Live)
 router.post('/sessions/:id/start', sessionCtrl.goLive);
 
-// ─── GET /api/trainer/dashboard ───────────────────────────────────────────────
+// GET /api/trainer/dashboard
 router.get('/dashboard', async (req, res) => {
   try {
-    const [upcomingSessions, liveSessions, pendingGrades, totalTrainees,trainees] = await Promise.all([
-      Session.find({ trainerId: req.user._id, status: 'scheduled', scheduledAt: { $gte: new Date() } })
+    const trainerId = req.user._id;
+
+    const [
+      upcomingSessions,
+      liveSessions,
+      pendingGrades,
+      totalTrainees,
+      trainees,
+      myWorkshopBatches,
+      workshopSessions,
+      workshopLiveSessions,
+      workshopParticipantsCount,
+      workshopStats,
+    ] = await Promise.all([
+      // LMS sessions only
+      Session.find({ trainerId, status: 'scheduled', scheduledAt: { $gte: new Date() }, ...LMS_FILTER })
         .populate('batchId', 'name').sort('scheduledAt').limit(5),
-      Session.find({ trainerId: req.user._id, status: 'live' })
+      Session.find({ trainerId, status: 'live', ...LMS_FILTER })
         .populate('batchId', 'name').limit(3),
-      Assignment.countDocuments({ createdBy: req.user._id, 'submissions.status': 'submitted' }),
+      Assignment.countDocuments({ createdBy: trainerId, 'submissions.status': 'submitted' }),
       User.countDocuments({ role: 'trainee', isActive: true }),
-      User.find({role: 'trainee',isActive: true}).select('-password').populate('batchIds', 'name').lean()
+      User.find({ role: 'trainee', isActive: true }).select('-password').populate('batchIds', 'name').lean(),
+
+      WorkshopBatch.find({ trainerId })
+        .populate('workshopId', 'title date mode status')
+        .sort({ createdAt: -1 })
+        .lean(),
+
+      Session.find({ trainerId, sessionType: 'WORKSHOP', status: { $in: ['scheduled', 'live'] } })
+        .populate({ path: 'workshopBatchId', populate: { path: 'workshopId', select: 'title' } })
+        .sort({ scheduledAt: -1 })
+        .lean(),
+
+      Session.find({ trainerId, sessionType: 'WORKSHOP', status: 'live' })
+        .populate({ path: 'workshopBatchId', populate: { path: 'workshopId', select: 'title' } })
+        .lean(),
+
+      WorkshopBatch.aggregate([
+        { $match: { trainerId: trainerId } },
+        { $group: { _id: null, totalParticipants: { $sum: { $size: { $ifNull: ['$registrationIds', []] } } } } },
+      ]),
+
+      (async () => {
+        const myBatches = await WorkshopBatch.find({ trainerId }).lean();
+        const total     = myBatches.length;
+        const completed = myBatches.filter(b => b.status === 'Completed').length;
+        const active    = myBatches.filter(b => b.status === 'Active' || b.status === 'Scheduled').length;
+        const totalParticipants = myBatches.reduce((sum, b) => sum + (b.registrationIds?.length || 0), 0);
+        return { total, completed, active, totalParticipants };
+      })(),
     ]);
-    return res.json({ success: true, upcomingSessions, liveSessions, pendingGrades, totalTrainees,trainees });
+
+    return res.json({
+      success: true,
+      upcomingSessions,
+      liveSessions,
+      pendingGrades,
+      totalTrainees,
+      trainees,
+      myWorkshopBatches,
+      workshopSessions,
+      workshopLiveSessions,
+      workshopParticipantsCount: workshopParticipantsCount[0]?.totalParticipants || 0,
+      workshopStats,
+    });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
   }
 });
 
-// ─── GET /api/trainer/sessions?status= ────────────────────────────────────────
+// GET /api/trainer/sessions?status=
+// LMS sessions ONLY — Workshop sessions served by /api/workshop-sessions
 router.get('/sessions', async (req, res) => {
   try {
     const { status } = req.query;
-    const filter = { trainerId: req.user._id };
+    const filter = { trainerId: req.user._id, ...LMS_FILTER };
     if (status) filter.status = status;
     const sessions = await Session.find(filter)
       .populate('batchId', 'name')
@@ -50,22 +108,16 @@ router.get('/sessions', async (req, res) => {
   }
 });
 
-// ─── POST /api/trainer/sessions ───────────────────────────────────────────────
-// Body: { batch, moduleId, sessionType, scheduledAt, recordingLink?, title? }
-// Response: { success: true, session: { _id, title, moduleId, status, scheduledAt, batchId } }
+// POST /api/trainer/sessions
+// Always stamps sessionType: 'LMS'
 router.post('/sessions', async (req, res) => {
   try {
     const { batch, moduleId, sessionType, scheduledAt, recordingLink, title } = req.body;
 
-    // Validate required fields
     if (!moduleId || !sessionType || !scheduledAt) {
-      return res.status(400).json({
-        success: false,
-        message: 'moduleId, sessionType and scheduledAt are required',
-      });
+      return res.status(400).json({ success: false, message: 'moduleId, sessionType and scheduledAt are required' });
     }
 
-    // Resolve batchId — accept batch name string or ObjectId
     let batchId = null;
     if (batch) {
       const batchDoc = await Batch.findOne({
@@ -77,8 +129,8 @@ router.post('/sessions', async (req, res) => {
     const session = await Session.create({
       title:         title || `${moduleId} — ${sessionType}`,
       moduleId,
-      lmsModuleId:   moduleId,          // keep both fields consistent
-      sessionType,
+      lmsModuleId:   moduleId,
+      sessionType:   'LMS',
       scheduledAt:   new Date(scheduledAt),
       recordingLink: recordingLink || '',
       status:        'scheduled',
@@ -86,25 +138,24 @@ router.post('/sessions', async (req, res) => {
       batchId:       batchId || undefined,
     });
 
-    // Populate batchId.name for the frontend
     await session.populate('batchId', 'name');
-
     return res.status(201).json({ success: true, session });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
   }
 });
 
-// ─── PUT /api/trainer/sessions/:id ────────────────────────────────────────────
-// Body: { title?, scheduledAt?, status?, recordingLink? }
+// PUT /api/trainer/sessions/:id
 router.put('/sessions/:id', async (req, res) => {
   try {
-    const allowed = ['title', 'scheduledAt', 'status', 'recordingLink', 'sessionType'];
+    const allowed = ['title', 'scheduledAt', 'status', 'recordingLink'];
     const update  = {};
     allowed.forEach(k => { if (req.body[k] !== undefined) update[k] = req.body[k]; });
+    // Never allow changing sessionType away from LMS
+    update.sessionType = 'LMS';
 
     const session = await Session.findOneAndUpdate(
-      { _id: req.params.id, trainerId: req.user._id },
+      { _id: req.params.id, trainerId: req.user._id, ...LMS_FILTER },
       update,
       { new: true, runValidators: true }
     ).populate('batchId', 'name');
@@ -116,15 +167,13 @@ router.put('/sessions/:id', async (req, res) => {
   }
 });
 
-// ─── PUT /api/trainer/sessions/:id/end ────────────────────────────────────────
-// Marks the live session completed AND stops LiveKit egress (recording).
-// Delegated to the controller so recording teardown + socket notify happen.
+// PUT /api/trainer/sessions/:id/end
 router.put('/sessions/:id/end', sessionCtrl.endSession);
 
-// ─── DELETE /api/trainer/sessions/:id ─────────────────────────────────────────
+// DELETE /api/trainer/sessions/:id
 router.delete('/sessions/:id', async (req, res) => {
   try {
-    const session = await Session.findOneAndDelete({ _id: req.params.id, trainerId: req.user._id });
+    const session = await Session.findOneAndDelete({ _id: req.params.id, trainerId: req.user._id, ...LMS_FILTER });
     if (!session) return res.status(404).json({ success: false, message: 'Session not found' });
     return res.json({ success: true, message: 'Session deleted' });
   } catch (err) {
@@ -132,7 +181,7 @@ router.delete('/sessions/:id', async (req, res) => {
   }
 });
 
-// ─── GET /api/trainer/assignments ─────────────────────────────────────────────
+// GET /api/trainer/assignments
 router.get('/assignments', async (req, res) => {
   try {
     const assignments = await Assignment.find({ createdBy: req.user._id })
@@ -144,51 +193,40 @@ router.get('/assignments', async (req, res) => {
   }
 });
 
-// ─── GET /api/trainer/students ────────────────────────────────────────────────
+// GET /api/trainer/students
 router.get('/students', async (req, res) => {
   try {
     const trainerId = req.user._id;
-
-    const batches = await Batch.find({
-      // trainerId: trainerId
-    });
-
-    const batchIds = batches.map(batch => batch._id);
-    const students = await User.find({
-      role: 'trainee',
-      batchIds: { $in: batchIds }
-    })
-      .populate('batchId', 'name')
-      .select('-password')
+    const workshopBatches = await WorkshopBatch.find({ trainerId })
+      .populate('students', 'name email phone profilePicture')
       .lean();
 
-    console.log("Students Found:", students.length);
+    const studentMap = new Map();
+    for (const batch of workshopBatches) {
+      for (const student of (batch.students || [])) {
+        if (student?._id) {
+          studentMap.set(student._id.toString(), {
+            ...student,
+            batchName:     batch.batchName,
+            workshopTitle: batch.workshopId?.title || '',
+          });
+        }
+      }
+    }
 
-    return res.status(200).json({
-      success: true,
-      count: students.length,
-      students
-    });
-
-  } catch (error) {
-    console.error("Get Students Error:", error);
-
-    return res.status(500).json({
-      success: false,
-      message: error.message
-    });
+    const students = Array.from(studentMap.values());
+    return res.status(200).json({ success: true, count: students.length, students });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
   }
 });
 
-// ─── PUT /api/trainer/assignments/:id/grade/:submissionId ─────────────────────
-// Body: { grade, feedback?, allowResubmit? }
-// Response: { success: true, submission: { grade, status: "graded", gradedAt } }
+// PUT /api/trainer/assignments/:id/grade/:submissionId
 router.put('/assignments/:id/grade/:submissionId', async (req, res) => {
   try {
     const { grade, feedback, allowResubmit } = req.body;
-    if (grade === undefined || grade === null) {
+    if (grade === undefined || grade === null)
       return res.status(400).json({ success: false, message: 'grade is required' });
-    }
 
     const assignment = await Assignment.findById(req.params.id);
     if (!assignment) return res.status(404).json({ success: false, message: 'Assignment not found' });
@@ -212,8 +250,7 @@ router.put('/assignments/:id/grade/:submissionId', async (req, res) => {
   }
 });
 
-// ─── GET /api/trainer/attendance/session/:sessionId ───────────────────────────
-// Response: { success: true, records: [{ trainee: { name, email }, status, markedAt }] }
+// GET /api/trainer/attendance/session/:sessionId
 router.get('/attendance/session/:sessionId', async (req, res) => {
   try {
     const records = await Attendance.find({ session: req.params.sessionId })

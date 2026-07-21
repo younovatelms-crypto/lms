@@ -758,6 +758,13 @@ const OverviewTab = ({ dashboard, students }) => {
   const pendingGrades = dashboard?.pendingGrades    ?? 0;
   const batchStats    = dashboard?.batchStats       || {};
 
+  // ── Workshop data from enhanced dashboard API ─────────────────────────────
+  const myWorkshopBatches = dashboard?.myWorkshopBatches || [];
+  const workshopSessions  = dashboard?.workshopSessions  || [];
+  const workshopLiveSessions  = dashboard?.workshopLiveSessions  || [];
+  const workshopStats      = dashboard?.workshopStats    || {};
+  const workshopParticipantsCount = dashboard?.workshopParticipantsCount || 0;
+
   const explicitBatches = [
     dashboard?.batches,
     dashboard?.assignedBatches,
@@ -772,21 +779,76 @@ const OverviewTab = ({ dashboard, students }) => {
   return (
     <div className="td-g3" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 28, alignItems: 'start' }}>
       <div>
-        <H2>My Batches {batches.length > 0 && <span style={{ fontSize: '0.8rem', fontWeight: 600, color: '#9ca3af' }}>({batches.length})</span>}</H2>
+        <H2>LMS Batches {batches.length > 0 && <span style={{ fontSize: '0.8rem', fontWeight: 600, color: '#9ca3af' }}>({batches.length})</span>}</H2>
         {batches.length === 0
-          ? <Empty icon="📦" msg="No batches assigned yet" />
+          ? <Empty icon="📦" msg="No LMS batches assigned yet" />
           : batches.map((b, i) => <BatchCard key={b.id} batch={b} idx={i} />)
         }
+
+        <div style={{ marginTop: 24 }}>
+          <H2>Workshop Batches {myWorkshopBatches.length > 0 && <span style={{ fontSize: '0.8rem', fontWeight: 600, color: '#9ca3af' }}>({myWorkshopBatches.length})</span>}</H2>
+          {myWorkshopBatches.length === 0
+            ? <Empty icon="📦" msg="No workshop batches assigned yet" />
+            : myWorkshopBatches.map((b, i) => {
+                const c = COLORS[(i + batches.length) % COLORS.length];
+                const l = LIGHTS[(i + batches.length) % LIGHTS.length];
+                const pct = Math.min(100, b.status === 'Completed' ? 100 : b.status === 'Active' ? 50 : 10);
+                return (
+                  <div key={b._id} className="td-card" style={{
+                    border: '1px solid #e5e7eb', borderLeft: `4px solid ${c}`,
+                    borderRadius: 10, padding: '14px 16px', marginBottom: 10,
+                    background: '#fff', transition: 'box-shadow .15s',
+                  }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 5, flexWrap: 'wrap' }}>
+                      <span style={{ fontWeight: 700, fontSize: '0.93rem', color: '#111827' }}>{b.batchName}</span>
+                      <Pill bg={l} color={c}>{b.workshopId?.title || 'Workshop'}</Pill>
+                    </div>
+                    <div style={{ fontSize: '0.78rem', color: '#6b7280', marginBottom: 10 }}>
+                      {b.registrationIds?.length || 0} participants · {b.mode || 'Online'} · {b.status}
+                    </div>
+                    <div style={{ height: 5, background: '#e5e7eb', borderRadius: 4, overflow: 'hidden' }}>
+                      <div style={{ height: '100%', width: `${pct}%`, background: c, borderRadius: 4, transition: 'width .5s ease' }} />
+                    </div>
+                  </div>
+                );
+              })
+          }
+        </div>
       </div>
 
       <div>
-        <H2>Today's Sessions</H2>
+        <H2>LMS Sessions</H2>
         {allSessions.length === 0
-          ? <Empty icon="📅" msg="No sessions today" />
+          ? <Empty icon="📅" msg="No LMS sessions today" />
           : allSessions.map(s => (
             <SessionCard key={s._id} session={s} isLive={s.status === 'live'} />
           ))
         }
+
+        <div style={{ marginTop: 24 }}>
+          <H2>Workshop Sessions</H2>
+          {workshopSessions.length === 0 && workshopLiveSessions.length === 0
+            ? <Empty icon="📅" msg="No workshop sessions scheduled" />
+            : [...workshopLiveSessions, ...workshopSessions].slice(0, 5).map(s => (
+                <div key={s._id} className="td-card" style={{
+                  border: '1px solid #e5e7eb', borderRadius: 10, padding: '14px 16px', marginBottom: 10,
+                  background: s.status === 'live' ? '#fef2f2' : '#fff',
+                }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4, flexWrap: 'wrap' }}>
+                    <span style={{ fontWeight: 600, fontSize: '0.93rem', color: '#111827' }}>
+                      {s.title || 'Workshop Session'}
+                    </span>
+                    {s.status === 'live' && (
+                      <Pill bg="#fee2e2" color="#dc2626" dot>LIVE</Pill>
+                    )}
+                  </div>
+                  <div style={{ fontSize: '0.78rem', color: '#6b7280' }}>
+                    {s.workshopBatchId?.workshopId?.title || s.workshopBatchId?.batchName || ''} · {fmtTime(s.scheduledAt)}
+                  </div>
+                </div>
+              ))
+          }
+        </div>
 
         <div style={{ marginTop: 24 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
@@ -814,6 +876,28 @@ const OverviewTab = ({ dashboard, students }) => {
       <div>
         <H2>Leaderboard — {firstBatch}</H2>
         <Leaderboard students={students} />
+
+        <div style={{ marginTop: 24 }}>
+          <H2>Workshop Overview</H2>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            <div style={{ background: '#f5f3ff', border: '1px solid #e0e7ff', borderRadius: 10, padding: 14, textAlign: 'center' }}>
+              <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#6366f1' }}>{workshopStats?.total || 0}</div>
+              <div style={{ fontSize: '0.7rem', fontWeight: 600, color: '#6b7280', textTransform: 'uppercase' }}>Total Batches</div>
+            </div>
+            <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 10, padding: 14, textAlign: 'center' }}>
+              <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#16a34a' }}>{workshopStats?.completed || 0}</div>
+              <div style={{ fontSize: '0.7rem', fontWeight: 600, color: '#6b7280', textTransform: 'uppercase' }}>Completed</div>
+            </div>
+            <div style={{ background: '#fefce8', border: '1px solid #fde68a', borderRadius: 10, padding: 14, textAlign: 'center' }}>
+              <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#d97706' }}>{workshopStats?.active || 0}</div>
+              <div style={{ fontSize: '0.7rem', fontWeight: 600, color: '#6b7280', textTransform: 'uppercase' }}>Active</div>
+            </div>
+            <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 10, padding: 14, textAlign: 'center' }}>
+              <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#2563eb' }}>{workshopParticipantsCount}</div>
+              <div style={{ fontSize: '0.7rem', fontWeight: 600, color: '#6b7280', textTransform: 'uppercase' }}>Participants</div>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   );

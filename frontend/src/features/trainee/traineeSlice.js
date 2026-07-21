@@ -1,20 +1,99 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import axios from 'axios';
 
-const getAuthHeader = () => ({
-  headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
-});
+const API = process.env.REACT_APP_API_BASE_URL || 'http://localhost:8080';
 
-// ── Async Thunks ──────────────────────────────────────────────────────────────
+const authCfg = (getState) => {
+  const token = getState().auth?.token || localStorage.getItem('token') || '';
+  return token ? { headers: { Authorization: `Bearer ${token}` } } : {};
+};
+
+const errMsg = (err) => err.response?.data?.message || err.message || 'Request failed';
+
+// ── LMS Thunks ────────────────────────────────────────────────────────────────
 
 export const fetchTraineeDashboard = createAsyncThunk(
   'trainee/fetchTraineeDashboard',
-  async (_, { rejectWithValue }) => {
+  async (_, { getState, rejectWithValue }) => {
     try {
-      const res = await axios.get('/api/trainee/dashboard', getAuthHeader());
+      const res = await axios.get(`${API}/api/trainee/dashboard`, authCfg(getState));
       return res.data;
     } catch (err) {
-      return rejectWithValue(err.response?.data?.message || 'Failed to fetch trainee dashboard');
+      return rejectWithValue(errMsg(err));
+    }
+  }
+);
+
+// ── Workshop Thunks ───────────────────────────────────────────────────────────
+
+export const fetchMyWorkshopBatches = createAsyncThunk(
+  'trainee/fetchMyWorkshopBatches',
+  async (_, { getState, rejectWithValue }) => {
+    try {
+      const { data } = await axios.get(`${API}/api/trainee/workshop-batches`, authCfg(getState));
+      return data.batches || [];
+    } catch (err) {
+      return rejectWithValue(errMsg(err));
+    }
+  }
+);
+
+export const fetchMyWorkshopSessions = createAsyncThunk(
+  'trainee/fetchMyWorkshopSessions',
+  async (params = {}, { getState, rejectWithValue }) => {
+    try {
+      const { data } = await axios.get(`${API}/api/trainee/workshop-sessions`, { ...authCfg(getState), params });
+      return data.sessions || [];
+    } catch (err) {
+      return rejectWithValue(errMsg(err));
+    }
+  }
+);
+
+export const joinWorkshopSession = createAsyncThunk(
+  'trainee/joinWorkshopSession',
+  async (sessionId, { getState, rejectWithValue }) => {
+    try {
+      const { data } = await axios.post(`${API}/api/trainee/workshop-sessions/${sessionId}/join`, {}, authCfg(getState));
+      return { sessionId, ...data };
+    } catch (err) {
+      return rejectWithValue(errMsg(err));
+    }
+  }
+);
+
+export const leaveWorkshopSession = createAsyncThunk(
+  'trainee/leaveWorkshopSession',
+  async (sessionId, { getState, rejectWithValue }) => {
+    try {
+      const { data } = await axios.post(`${API}/api/trainee/workshop-sessions/${sessionId}/leave`, {}, authCfg(getState));
+      return data;
+    } catch (err) {
+      return rejectWithValue(errMsg(err));
+    }
+  }
+);
+
+export const fetchMyWorkshopAttendance = createAsyncThunk(
+  'trainee/fetchMyWorkshopAttendance',
+  async (_, { getState, rejectWithValue }) => {
+    try {
+      const { data } = await axios.get(`${API}/api/trainee/workshop-attendance`, authCfg(getState));
+      return data;
+    } catch (err) {
+      return rejectWithValue(errMsg(err));
+    }
+  }
+);
+
+export const fetchMyWorkshopCertificates = createAsyncThunk(
+  'trainee/fetchMyWorkshopCertificates',
+  async (_, { getState, rejectWithValue }) => {
+    try {
+      const { data } = await axios.get(`${API}/api/trainee/workshop-certificates`, authCfg(getState));
+      return data.certificates || [];
+    } catch (err) {
+      return rejectWithValue(errMsg(err));
     }
   }
 );
@@ -27,20 +106,85 @@ const traineeSlice = createSlice({
     dashboard: null,
     status: 'idle',
     error: null,
+    // Workshop
+    workshopBatches:      [],
+    workshopSessions:     [],
+    workshopAttendance:   { records: [], stats: {} },
+    workshopCertificates: [],
+    workshopStatus:       'idle',
+    workshopError:        null,
+    // Live connection (token + url for active workshop session)
+    liveConnection: null,
+    joinStatus:     'idle',
+    joinError:      null,
   },
-  reducers: {},
+  reducers: {
+    clearWorkshopLive(state) {
+      state.liveConnection = null;
+      state.joinStatus     = 'idle';
+      state.joinError      = null;
+    },
+    clearJoinError(state) {
+      state.joinError  = null;
+      state.joinStatus = 'idle';
+    },
+  },
   extraReducers: (builder) => {
+    // Dashboard
     builder
-      .addCase(fetchTraineeDashboard.pending,   (state)         => { state.status = 'loading'; state.error = null; })
-      .addCase(fetchTraineeDashboard.fulfilled, (state, action) => { state.status = 'succeeded'; state.dashboard = action.payload; })
-      .addCase(fetchTraineeDashboard.rejected,  (state, action) => { state.status = 'failed'; state.error = action.payload; });
+      .addCase(fetchTraineeDashboard.pending,   (s) => { s.status = 'loading'; s.error = null; })
+      .addCase(fetchTraineeDashboard.fulfilled, (s, a) => { s.status = 'succeeded'; s.dashboard = a.payload; })
+      .addCase(fetchTraineeDashboard.rejected,  (s, a) => { s.status = 'failed'; s.error = a.payload; });
+
+    // Workshop batches
+    builder
+      .addCase(fetchMyWorkshopBatches.pending,   (s) => { s.workshopStatus = 'loading'; })
+      .addCase(fetchMyWorkshopBatches.fulfilled, (s, a) => { s.workshopStatus = 'succeeded'; s.workshopBatches = a.payload; })
+      .addCase(fetchMyWorkshopBatches.rejected,  (s, a) => { s.workshopStatus = 'failed'; s.workshopError = a.payload; });
+
+    // Workshop sessions
+    builder
+      .addCase(fetchMyWorkshopSessions.fulfilled, (s, a) => { s.workshopSessions = a.payload; });
+
+    // Join
+    builder
+      .addCase(joinWorkshopSession.pending,   (s) => { s.joinStatus = 'loading'; s.joinError = null; })
+      .addCase(joinWorkshopSession.fulfilled, (s, a) => {
+        s.joinStatus = 'succeeded';
+        s.liveConnection = { token: a.payload.token, url: a.payload.url, roomName: a.payload.roomName, sessionId: a.payload.sessionId };
+      })
+      .addCase(joinWorkshopSession.rejected,  (s, a) => { s.joinStatus = 'failed'; s.joinError = a.payload; });
+
+    // Leave
+    builder
+      .addCase(leaveWorkshopSession.fulfilled, (s) => { s.liveConnection = null; });
+
+    // Attendance
+    builder
+      .addCase(fetchMyWorkshopAttendance.fulfilled, (s, a) => {
+        s.workshopAttendance = { records: a.payload.records || [], stats: a.payload.stats || {} };
+      });
+
+    // Certificates
+    builder
+      .addCase(fetchMyWorkshopCertificates.fulfilled, (s, a) => { s.workshopCertificates = a.payload; });
   },
 });
 
-// ── Selectors ─────────────────────────────────────────────────────────────────
+export const { clearWorkshopLive, clearJoinError } = traineeSlice.actions;
 
-export const selectTraineeDashboard = (state) => state.trainee.dashboard;
-export const selectTraineeStatus    = (state) => state.trainee.status;
-export const selectTraineeError     = (state) => state.trainee.error;
+// ── Selectors ─────────────────────────────────────────────────────────────────
+export const selectTraineeDashboard       = (s) => s.trainee.dashboard;
+export const selectTraineeStatus          = (s) => s.trainee.status;
+export const selectTraineeError           = (s) => s.trainee.error;
+export const selectMyWorkshopBatches      = (s) => s.trainee.workshopBatches;
+export const selectMyWorkshopSessions     = (s) => s.trainee.workshopSessions;
+export const selectMyWorkshopAttendance   = (s) => s.trainee.workshopAttendance;
+export const selectMyWorkshopCertificates = (s) => s.trainee.workshopCertificates;
+export const selectWorkshopStatus         = (s) => s.trainee.workshopStatus;
+export const selectWorkshopError          = (s) => s.trainee.workshopError;
+export const selectTraineeLiveConnection  = (s) => s.trainee.liveConnection;
+export const selectJoinStatus             = (s) => s.trainee.joinStatus;
+export const selectJoinError              = (s) => s.trainee.joinError;
 
 export default traineeSlice.reducer;
