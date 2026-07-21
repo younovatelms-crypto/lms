@@ -17,19 +17,6 @@ import toast from 'react-hot-toast';
 // NOTE: do NOT use `import.meta` here — this app bundles to a classic script
 // (bundle.js), where `import.meta` throws "Cannot use 'import.meta' outside a
 // module". Read env via process.env (CRA/webpack) with a window fallback.
-const readApiBase = () => {
-  try {
-    if (typeof window !== 'undefined' && window.__API_BASE__) return window.__API_BASE__;
-  } catch (_) {}
-  try {
-    if (typeof process !== 'undefined' && process.env) {
-      return process.env.REACT_APP_API_BASE_URL
-        || process.env.REACT_APP_API_BASE
-        || process.env.API_BASE_URL;
-    }
-  } catch (_) {}
-  return undefined;
-};
 const BRAND = '#3f7da0';
 
 // ─── Defaults (also the shape the backend should return/accept) ───────────────
@@ -67,8 +54,6 @@ const TABS = [
   { id: 'account',       label: 'Account',       icon: '👤' },
 ];
 
-const TIMEZONES = ['Asia/Kolkata', 'UTC', 'America/New_York', 'Europe/London', 'Asia/Dubai', 'Asia/Singapore'];
-const LANGUAGES = [['en', 'English'], ['hi', 'Hindi'], ['ta', 'Tamil'], ['te', 'Telugu'], ['kn', 'Kannada']];
 const SMS_PROVIDERS = [['none', 'None'], ['twilio', 'Twilio'], ['msg91', 'MSG91'], ['textlocal', 'Textlocal']];
 const PAY_GATEWAYS = [['none', 'None'], ['razorpay', 'Razorpay'], ['stripe', 'Stripe'], ['payu', 'PayU']];
 
@@ -182,12 +167,6 @@ const ToggleField = ({ label, hint, checked, onChange, disabled }) => (
       <input type="checkbox" checked={!!checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
       <span className="as-slider" />
     </label>
-  </div>
-);
-
-const Spinner = () => (
-  <div style={{ display: 'flex', justifyContent: 'center', padding: 60 }}>
-    <div style={{ width: 28, height: 28, borderRadius: '50%', border: `3px solid #e5edf5`, borderTopColor: BRAND, animation: 'as-spin .7s linear infinite' }} />
   </div>
 );
 

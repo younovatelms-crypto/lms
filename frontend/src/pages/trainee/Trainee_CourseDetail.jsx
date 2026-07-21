@@ -110,11 +110,6 @@ const Lock = ({ s = 18 }) => (
     <path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" stroke="#b6bdc7" strokeWidth="1.6" strokeLinecap="round" />
   </svg>
 );
-const Chevron = ({ open }) => (
-  <svg className="cd-chev" style={{ transform: open ? "rotate(180deg)" : "none" }} width="18" height="18" viewBox="0 0 24 24" fill="none">
-    <path d="M6 9l6 6 6-6" stroke="#98a2b3" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-  </svg>
-);
 
 // right-edge glyph per row state
 const RowGlyph = ({ state, size = 18 }) =>
@@ -432,7 +427,7 @@ const Trainee_CourseDetail = () => {
 };
 
 /* ── styles ──────────────────────────────────────────────────────────────── */
-const INK = "#16202b", MUTED = "#98a2b3", NAVY = "#37404c", GREEN = "#16a37b";
+const INK = "#16202b", MUTED = "#98a2b3", NAVY = "#37404c";
 const styles = {
   page: { minHeight: "100vh", background: "#f3f4f6", color: INK, padding: "28px 20px", boxSizing: "border-box",
     fontFamily: '"Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif' },

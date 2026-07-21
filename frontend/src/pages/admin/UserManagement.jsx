@@ -4,7 +4,6 @@ import {
   fetchUsers,
   fetchBatches,
   createUser,
-  updateUser,
   toggleUserStatus,
   deleteUser,
   selectAdminUsers,

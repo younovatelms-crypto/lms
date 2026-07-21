@@ -2,7 +2,6 @@ import React, { useState, useMemo } from 'react';
 import {
   WORKSHOPS_MOCK,
   WORKSHOP_REGISTRATIONS_MOCK,
-  formatDateTime,
 } from './workshopMockData';
 
 const S = {

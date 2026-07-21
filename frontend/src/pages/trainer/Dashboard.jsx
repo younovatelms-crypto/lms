@@ -739,18 +739,8 @@ const Leaderboard = ({ students }) => {
   );
 };
 
-const thStyle = {
-  padding: '10px',
-  textAlign: 'left',
-  fontSize: '0.75rem',
-  color: '#6b7280'
-};
-
-const tdStyle = {
-  padding: '12px 10px',
-  borderBottom: '1px solid #f3f4f6',
-  fontSize: '0.85rem'
-};
+const thStyle = {};  // eslint-disable-line no-unused-vars
+const tdStyle = {};  // eslint-disable-line no-unused-vars
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // OVERVIEW TAB

@@ -22,6 +22,7 @@ const workshopSchema = new mongoose.Schema({
   feeType:             { type: String, enum: ['Free', 'Paid'], default: 'Free' },
   isFree:              { type: Boolean, default: true },
   fee:                 { type: Number, default: 0 },
+<<<<<<< HEAD
   maxSeats:            {
     type: Number,
     default: 100,
@@ -45,6 +46,10 @@ const workshopSchema = new mongoose.Schema({
     },
   },
 
+=======
+  maxSeats:            { type: Number, default: 100, validate: { validator: (v) => Number.isInteger(v) && v >= 1, message: 'Maximum seats must be a positive whole number.' } },
+  availableSeats:      { type: Number, default: 100, validate: { validator: (v) => Number.isInteger(v) && v >= 0, message: 'Available seats must be a non-negative whole number.' } },
+>>>>>>> c24a38caf0d22e49c66bacc5d2d68275e1afc0e3
   registrationCount:   { type: Number, default: 0 },
   waitingList:         { type: Boolean, default: false },
   certificateEnabled:  { type: Boolean, default: true },

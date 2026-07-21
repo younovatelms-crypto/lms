@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useMemo } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import {
   fetchAdminWorkshops,
@@ -67,7 +67,7 @@ const defaultForm = {
   title: '', subtitle: '', description: '', category: 'Workshop',
   feeType: 'Free', fee: '', mode: 'Online', date: '', time: '10:00',
   duration: 90, trainer: '', trainerName: '',
-  maxSeats: 100, waitingList: false, certificateEnabled: true,
+  maxSeats: '', waitingList: false, certificateEnabled: true,
   attendanceRequired: true, status: 'Draft', language: 'English',
   learningOutcomes: '', prerequisites: '',
   pdfResources: '', slidesLink: '', videosLink: '', githubLink: '', referenceLinks: '',
@@ -96,6 +96,7 @@ function WorkshopForm({ initial, onClose, onSave, saving }) {
   const handleSave = (status) => {
     if (!form.title.trim()) { alert('Workshop title is required'); return; }
     if (!form.date) { alert('Workshop date is required'); return; }
+<<<<<<< HEAD
 
     const seatsErr = validateMaxSeats(form.maxSeats);
     if (seatsErr) {
@@ -106,6 +107,14 @@ function WorkshopForm({ initial, onClose, onSave, saving }) {
     // Ensure stored value is a number (safe due to regex validation)
     const maxSeats = Number(String(form.maxSeats).trim());
     onSave({ ...form, maxSeats, status });
+=======
+    const rawSeats = String(form.maxSeats ?? '').trim();
+    if (!rawSeats || !/^[1-9]\d*$/.test(rawSeats)) {
+      alert('Maximum seats must be a positive whole number (e.g. 1, 50, 200).');
+      return;
+    }
+    onSave({ ...form, maxSeats: Number(rawSeats), status });
+>>>>>>> c24a38caf0d22e49c66bacc5d2d68275e1afc0e3
   };
 
   return (
@@ -175,6 +184,7 @@ function WorkshopForm({ initial, onClose, onSave, saving }) {
           <Field label="Duration (minutes)" required>
             <input style={S.input} type="number" min={30} max={300} value={form.duration} onChange={e => set('duration', Number(e.target.value))} />
           </Field>
+<<<<<<< HEAD
           <Field label="Maximum Seats" required hint={validateMaxSeats(form.maxSeats) ? validateMaxSeats(form.maxSeats) : ''}>
             <input
               style={S.input}
@@ -183,6 +193,10 @@ function WorkshopForm({ initial, onClose, onSave, saving }) {
               onChange={(e) => set('maxSeats', e.target.value)}
               placeholder="e.g. 100"
             />
+=======
+          <Field label="Maximum Seats" required>
+            <input style={S.input} type="text" inputMode="numeric" value={form.maxSeats} onChange={e => set('maxSeats', e.target.value)} placeholder="e.g. 50" />
+>>>>>>> c24a38caf0d22e49c66bacc5d2d68275e1afc0e3
           </Field>
         </div>
       </div>
@@ -268,7 +282,6 @@ function WorkshopForm({ initial, onClose, onSave, saving }) {
 }
 
 export default function WorkshopManagement() {
-  const navigate = useNavigate();
   const location = useLocation();
   const dispatch = useDispatch();
 
@@ -372,6 +385,7 @@ export default function WorkshopManagement() {
       date: editWorkshop.date ? new Date(editWorkshop.date).toISOString().split('T')[0] : '',
       feeType: editWorkshop.isFree ? 'Free' : 'Paid',
       trainerName: editWorkshop.trainerName || '',
+      maxSeats: editWorkshop.maxSeats != null ? String(editWorkshop.maxSeats) : '',
     } : null;
 
     return (

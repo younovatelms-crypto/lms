@@ -210,15 +210,7 @@ const FSelect = ({ label, required, children, ...p }) => (
   </div>
 );
 
-const Spinner = () => (
-  <div style={{ display: 'flex', justifyContent: 'center', padding: 44 }}>
-    <div style={{
-      width: 24, height: 24, borderRadius: '50%',
-      border: '2.5px solid #E2E8F0', borderTopColor: '#6366f1',
-      animation: 'spin .7s linear infinite',
-    }} />
-  </div>
-);
+// Spinner removed (unused)
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // COURSE CARD

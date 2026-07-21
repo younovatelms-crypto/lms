@@ -832,11 +832,6 @@ const iconBtn = { width: 30, height: 30, borderRadius: 7, background: '#F8FAFC',
 
 const input = { width: '100%', boxSizing: 'border-box', padding: '9px 11px', borderRadius: 8, border: '1.5px solid #dbe3ed', fontSize: 13, fontFamily: 'inherit', color: '#172033', background: '#fff' };
 
-const overlay = { position: 'fixed', inset: 0, background: 'rgba(15,23,42,.45)', display: 'flex', alignItems: 'flex-start', justifyContent: 'center', padding: 16, overflowY: 'auto', zIndex: 1000 };
-const dialogHead = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '18px 20px', borderBottom: '1px solid #eef2f7' };
-const dialogFoot = { display: 'flex', justifyContent: 'flex-end', gap: 10, padding: '16px 20px', borderTop: '1px solid #eef2f7' };
-
-const banner = (bg, border, color) => ({ background: bg, border: `1px solid ${border}`, color, padding: '10px 14px', borderRadius: 8, fontSize: 13, marginBottom: 14, display: 'flex', alignItems: 'center' });
 const bannerClose = { width: 30, height: 30, borderRadius: 7, background: '#F1F5F9', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 14, color: '#64748B', flexShrink: 0 };
 
 const pagerWrap = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', padding: '12px 16px', borderTop: '1px solid #dbe3ed', background: '#fafafa' };
@@ -848,3 +843,8 @@ const pgEllipsis = { color: '#9aa6b6', padding: '0 2px' };
 
 const toastWrap = { position: 'fixed', top: 16, right: 16, display: 'grid', gap: 8, zIndex: 2000 };
 const toastItem = (border) => ({ display: 'flex', alignItems: 'center', gap: 10, minWidth: 220, maxWidth: 360, padding: '11px 14px', borderRadius: 10, background: '#fff', boxShadow: '0 10px 30px rgba(15,23,42,.18)', border: `1px solid ${border}`, fontSize: 13.5, color: '#172033' });
+
+const dialogHead = { display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, padding: '22px 20px 6px', borderBottom: '1px solid #dbe3ed' };
+const dialogFoot = { display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 10, padding: '14px 20px 18px', borderTop: '1px solid #dbe3ed' };
+
+const banner = (bg, bd, cl) => ({ background: bg, border: `1px solid ${bd}`, color: cl, padding: '10px 14px', borderRadius: 8, fontSize: 13, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 8 });

@@ -633,6 +633,7 @@ router.post('/', protect, authorize('admin'), async (req, res) => {
       trainerName = trainer?.name || '';
     }
 
+<<<<<<< HEAD
     const maxSeats = (function validateAndParseMaxSeats(raw) {
       if (raw === null || raw === undefined) {
         throw Object.assign(new Error('Maximum seats must be a positive whole number.'), { statusCode: 400 });
@@ -653,6 +654,12 @@ router.post('/', protect, authorize('admin'), async (req, res) => {
       return Number(s);
     })(req.body.maxSeats);
 
+=======
+    const rawSeats = String(req.body.maxSeats ?? '').trim();
+    if (!rawSeats || !/^[1-9]\d*$/.test(rawSeats))
+      return res.status(400).json({ success: false, message: 'Maximum seats must be a positive whole number.' });
+    const maxSeats = Number(rawSeats);
+>>>>>>> c24a38caf0d22e49c66bacc5d2d68275e1afc0e3
     const isPublished = req.body.status === 'Published';
 
 
