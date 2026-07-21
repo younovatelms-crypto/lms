@@ -27,9 +27,7 @@ const workshopSchema = new mongoose.Schema({
     default: 100,
     min: [1, 'Maximum seats must be a positive whole number.'],
     validate: {
-      validator: function (v) {
-        return Number.isInteger(v) && v > 0;
-      },
+      validator: function (v) { return Number.isInteger(v) && v > 0; },
       message: 'Maximum seats must be a positive whole number.',
     },
   },
@@ -38,13 +36,10 @@ const workshopSchema = new mongoose.Schema({
     default: 100,
     min: [0, 'Available seats must be a non-negative whole number.'],
     validate: {
-      validator: function (v) {
-        return Number.isInteger(v) && v >= 0;
-      },
+      validator: function (v) { return Number.isInteger(v) && v >= 0; },
       message: 'Available seats must be a non-negative whole number.',
     },
   },
-
   registrationCount:   { type: Number, default: 0 },
   waitingList:         { type: Boolean, default: false },
   certificateEnabled:  { type: Boolean, default: true },
@@ -73,3 +68,4 @@ workshopSchema.index({ date: 1 });
 workshopSchema.index({ createdBy: 1 });
 
 module.exports = mongoose.models.Workshop || mongoose.model('Workshop', workshopSchema);
+

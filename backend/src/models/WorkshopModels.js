@@ -20,7 +20,7 @@ const workshopAttendanceSchema = new mongoose.Schema({
   sessionId:        { type: mongoose.Schema.Types.ObjectId, ref: 'Session' },
   workshopBatchId:  { type: mongoose.Schema.Types.ObjectId, ref: 'WorkshopBatch' },
   workshopId:       { type: mongoose.Schema.Types.ObjectId, ref: 'Workshop' },
-  studentId:        { type: mongoose.Schema.Types.ObjectId, required: true },  // WorkshopPublicRegistration _id
+studentId:        { type: mongoose.Schema.Types.ObjectId, required: true, ref: 'User' },
   joinTime:         { type: Date },
   leaveTime:        { type: Date },
   attendanceStatus: { type: String, enum: ['Present', 'Absent', 'Late', 'Partial'], default: 'Absent' },
@@ -72,6 +72,32 @@ const workshopCertificateSchema = new mongoose.Schema({
 
 workshopCertificateSchema.index({ workshopId: 1, studentId: 1 }, { unique: true });
 
+// ── WorkshopBatch ─────────────────────────────────────────────────────────────
+const workshopBatchSchema = new mongoose.Schema({
+  workshopId:      { type: mongoose.Schema.Types.ObjectId, ref: 'Workshop', required: true },
+  batchName:       { type: String, required: true, trim: true },
+  batchCode:       { type: String, required: true, trim: true },
+  registrationIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'WorkshopPublicRegistration' }],
+  // students holds User ObjectId references for login-enabled participants (additive — registrationIds is kept)
+  students:        [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+  trainer:         { type: String, default: '', trim: true },
+  trainerId:       { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+  assignedBy:      { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+  assignedAt:      { type: Date, default: null },
+  reassignedAt:    { type: Date, default: null },
+  startDate:       { type: Date, required: true },
+  endDate:         { type: Date },
+  startTime:       { type: String, default: '' },
+  endTime:         { type: String, default: '' },
+  mode:            { type: String, enum: ['Online', 'Offline', 'Hybrid'], default: 'Online' },
+  capacity:        { type: Number, default: 0 },
+  status:          { type: String, enum: ['Draft', 'Scheduled', 'Active', 'Completed', 'Cancelled', 'Archived'], default: 'Draft' },
+  notes:           { type: String, default: '' },
+  createdBy:       { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+}, { timestamps: true, collection: 'workshopBatches' });
+
+workshopBatchSchema.index({ workshopId: 1 });
+
 // ── WorkshopPublicRegistration (public landing page registrations — no login required) ──
 // Explicitly bound to the canonical 'workshopRegistrations' collection.
 const workshopPublicRegistrationSchema = new mongoose.Schema({
@@ -88,6 +114,8 @@ const workshopPublicRegistrationSchema = new mongoose.Schema({
   experience:          { type: String, default: '' },
   linkedin:            { type: String, default: '' },
   github:              { type: String, default: '' },
+  // userId is set when admin approves — references the User account (auto-created or existing)
+  userId:              { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
   registrationStatus:  { type: String, enum: ['Registered', 'Approved', 'Rejected', 'Cancelled'], default: 'Registered' },
   registrationDate:    { type: Date, default: Date.now },
 }, { timestamps: true, collection: 'workshopRegistrations' });
@@ -107,3 +135,4 @@ module.exports = {
   WorkshopCertificate:        mongoose.models.WorkshopCertificate        || mongoose.model('WorkshopCertificate',        workshopCertificateSchema),
   WorkshopPublicRegistration: mongoose.model('WorkshopPublicRegistration', workshopPublicRegistrationSchema),
 };
+

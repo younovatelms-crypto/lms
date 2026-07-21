@@ -245,11 +245,12 @@ router.post('/:id/end', protect, authorize('trainer'), async (req, res) => {
 });
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// POST /api/workshop-sessions/:id/join  [trainer or admin — get LiveKit token]
-// Enforces join-window using Session.canJoin() — same rule as LMS sessions.
-// Trainer gets canPublish:true; admin gets canPublish:true for monitoring.
+// POST /api/workshop-sessions/:id/join
+// Trainer/Admin: canPublish=true. Trainee (by userId in batch.students): canPublish=true.
+// Enforces join-window using Session.canJoin().
+// Uses userId (via WorkshopBatch.students) instead of email matching.
 // ═══════════════════════════════════════════════════════════════════════════════
-router.post('/:id/join', protect, authorize('admin', 'trainer'), async (req, res) => {
+router.post('/:id/join', protect, async (req, res) => {
   try {
     if (!isValidId(req.params.id))
       return res.status(400).json({ success: false, message: 'Invalid session ID' });
@@ -257,17 +258,62 @@ router.post('/:id/join', protect, authorize('admin', 'trainer'), async (req, res
     const session = await Session.findOne({ _id: req.params.id, sessionType: 'WORKSHOP' });
     if (!session) return res.status(404).json({ success: false, message: 'Workshop session not found' });
 
+    const role = req.user.role;
+
     // Trainer must own the session
-    if (req.user.role === 'trainer' && session.trainerId.toString() !== req.user._id.toString())
+    if (role === 'trainer' && session.trainerId.toString() !== req.user._id.toString())
       return res.status(403).json({ success: false, message: 'Forbidden — not your session' });
+
+    // For non-admin/non-trainer: verify the user's userId is in the batch students
+    if (role !== 'admin' && role !== 'trainer') {
+      const batch = await WorkshopBatch.findById(session.workshopBatchId).lean();
+      if (!batch) return res.status(404).json({ success: false, message: 'Batch not found' });
+      const isStudent = (batch.students || []).some(
+        s => s.toString() === req.user._id.toString()
+      );
+      if (!isStudent) return res.status(403).json({ success: false, message: 'You are not a participant of this session' });
+    }
 
     if (!session.canJoin())
       return res.status(409).json({ success: false, message: 'Session is not joinable at this time', status: session.status });
 
-    const roomName = roomNameFor(session._id);
-    const token    = await generateLiveKitToken(req.user, roomName, { canPublish: true });
+    const roomName  = roomNameFor(session._id);
+    const isHost    = role === 'trainer' || role === 'admin';
+    const token     = await generateLiveKitToken(req.user, roomName, { canPublish: isHost });
 
-    return res.json({ success: true, token, url: LIVEKIT_URL, roomName, role: 'trainer' });
+    // Auto-create attendance record on join
+    if (!isHost) {
+      await WorkshopAttendance.findOneAndUpdate(
+        { sessionId: session._id, studentId: req.user._id },
+        {
+          $setOnInsert: {
+            sessionId:        session._id,
+            workshopBatchId:  session.workshopBatchId,
+            studentId:        req.user._id,
+            attendanceStatus: 'Present',
+            joinTime:         new Date(),
+          },
+        },
+        { upsert: true, setDefaultsOnInsert: true }
+      );
+    } else {
+      // Create trainer attendance record on join
+      await WorkshopAttendance.findOneAndUpdate(
+        { sessionId: session._id, studentId: req.user._id },
+        {
+          $setOnInsert: {
+            sessionId:        session._id,
+            workshopBatchId:  session.workshopBatchId,
+            studentId:        req.user._id,
+            attendanceStatus: 'Present',
+            joinTime:         new Date(),
+          },
+        },
+        { upsert: true, setDefaultsOnInsert: true }
+      );
+    }
+
+    return res.json({ success: true, token, url: LIVEKIT_URL, roomName, role: isHost ? 'trainer' : 'student' });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
   }
@@ -361,13 +407,16 @@ router.post('/:id/attendance/mark', protect, authorize('admin', 'trainer'), asyn
       { upsert: true, new: true, setDefaultsOnInsert: true }
     );
 
-    // Auto-mark certificate eligibility
+    // Auto-mark certificate eligibility — resolve actual workshopId from batch
     if (pct >= ATTENDANCE_ELIGIBILITY_PCT) {
-      await WorkshopCertificate.findOneAndUpdate(
-        { workshopId: session.workshopBatchId, studentId: participantId },
-        { workshopId: session.workshopBatchId, studentId: participantId, status: 'Eligible' },
-        { upsert: true, setDefaultsOnInsert: true }
-      );
+      const batchDoc = await WorkshopBatch.findById(session.workshopBatchId).select('workshopId').lean();
+      if (batchDoc?.workshopId) {
+        await WorkshopCertificate.findOneAndUpdate(
+          { workshopId: batchDoc.workshopId, studentId: participantId },
+          { workshopId: batchDoc.workshopId, studentId: participantId, status: 'Eligible' },
+          { upsert: true, setDefaultsOnInsert: true }
+        );
+      }
     }
 
     return res.json({ success: true, record });
@@ -409,6 +458,63 @@ router.get('/:id/attendance', protect, authorize('admin', 'trainer'), async (req
     }));
 
     return res.json({ success: true, records: enriched, total: enriched.length });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// POST /api/workshop-sessions/:id/leave  [any authenticated user]
+// Records leftAt, calculates duration, updates completion eligibility.
+// Supports reconnect: accumulates intervals via $inc on duration.
+// ═══════════════════════════════════════════════════════════════════════════════
+router.post('/:id/leave', protect, async (req, res) => {
+  try {
+    if (!isValidId(req.params.id))
+      return res.status(400).json({ success: false, message: 'Invalid session ID' });
+
+    const session = await Session.findOne({ _id: req.params.id, sessionType: 'WORKSHOP' }).lean();
+    if (!session) return res.status(404).json({ success: false, message: 'Workshop session not found' });
+
+    const now = new Date();
+    const existing = await WorkshopAttendance.findOne({ sessionId: session._id, studentId: req.user._id });
+    if (!existing) return res.json({ success: true, message: 'No attendance record found' });
+
+    const joinTime  = existing.joinTime || new Date(session.scheduledAt);
+    const intervalSec = Math.max(0, Math.round((now.getTime() - joinTime.getTime()) / 1000));
+    const totalSec    = (session.durationMinutes || 60) * 60;
+    const newDuration = Math.min(existing.duration + Math.round(intervalSec / 60), session.durationMinutes || 60);
+    const pct         = totalSec > 0 ? Math.min(100, Math.round((newDuration / (session.durationMinutes || 60)) * 100)) : 0;
+
+    const COMPLETION_THRESHOLD = 75; // 75% attendance = completion eligible
+    const completionEligible   = pct >= COMPLETION_THRESHOLD;
+
+    const updated = await WorkshopAttendance.findOneAndUpdate(
+      { sessionId: session._id, studentId: req.user._id },
+      {
+        $set: {
+          leaveTime:        now,
+          duration:         newDuration,
+          attendancePct:    pct,
+          attendanceStatus: pct >= 75 ? 'Present' : pct >= 25 ? 'Partial' : 'Absent',
+        },
+      },
+      { new: true }
+    );
+
+    // Update certificate eligibility
+    if (completionEligible) {
+      const batchDoc = await WorkshopBatch.findById(session.workshopBatchId).select('workshopId').lean();
+      if (batchDoc?.workshopId) {
+        await WorkshopCertificate.findOneAndUpdate(
+          { workshopId: batchDoc.workshopId, studentId: req.user._id },
+          { workshopId: batchDoc.workshopId, studentId: req.user._id, status: 'Eligible' },
+          { upsert: true, setDefaultsOnInsert: true }
+        );
+      }
+    }
+
+    return res.json({ success: true, record: updated, completionEligible, attendancePct: pct });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
   }

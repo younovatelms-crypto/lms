@@ -82,6 +82,7 @@ const userSchema = new mongoose.Schema({
   employeeId:     { type: String, default: '' },
 
   // ── Auth fields (select: false — never leaked) ────────────────────────────
+  isTemporaryPassword:   { type: Boolean, default: false },
   sessionToken:          { type: String, select: false },
   refreshToken:          { type: String, select: false },
   lastLoginAt:           { type: Date },

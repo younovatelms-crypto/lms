@@ -39,6 +39,7 @@ const livekitWebhook     = require('./routes/livekitWebhook');
 const sessionCtrl        = require('./controllers/sessionController');
 const workshopRoutes     = require('./routes/workshopRoutes');
 const workshopSessionRoutes = require('./routes/workshopSessionRoutes');
+const livekitTokenRoutes = require('./routes/livekit');
 
 const app    = express();
 const server = http.createServer(app);
@@ -107,7 +108,8 @@ app.get('/api/health', (req, res) =>
 );
 
 // ── LiveKit token (needs JSON body, so AFTER express.json) ─────────────────────
-app.post('/api/livekit/token', /* authMiddleware, */ sessionCtrl.getToken);
+// sessionCtrl.getToken handles LMS sessions; livekitTokenRoutes handles both LMS + Workshop
+app.use('/api/livekit', livekitTokenRoutes);
 
 // ── API routes ────────────────────────────────────────────────────────────────
 app.use('/api/auth',           authLimiter, authRoutes);
