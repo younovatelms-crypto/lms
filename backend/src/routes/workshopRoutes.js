@@ -643,9 +643,6 @@ router.post('/', protect, authorize('admin'), async (req, res) => {
         throw Object.assign(new Error('Maximum seats must be a positive whole number.'), { statusCode: 400 });
       }
 
-      // Strict: positive whole integer without leading zeros
-      // Valid examples: 1,2,50,100,999, ...
-      // Invalid: 0, negative, decimals, 045, strings
       if (!/^[1-9]\d*$/.test(s)) {
         throw Object.assign(new Error('Maximum seats must be a positive whole number.'), { statusCode: 400 });
       }

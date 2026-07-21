@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useMemo } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import {
   fetchAdminWorkshops,
@@ -67,7 +67,7 @@ const defaultForm = {
   title: '', subtitle: '', description: '', category: 'Workshop',
   feeType: 'Free', fee: '', mode: 'Online', date: '', time: '10:00',
   duration: 90, trainer: '', trainerName: '',
-  maxSeats: 100, waitingList: false, certificateEnabled: true,
+  maxSeats: '', waitingList: false, certificateEnabled: true,
   attendanceRequired: true, status: 'Draft', language: 'English',
   learningOutcomes: '', prerequisites: '',
   pdfResources: '', slidesLink: '', videosLink: '', githubLink: '', referenceLinks: '',
@@ -96,16 +96,15 @@ function WorkshopForm({ initial, onClose, onSave, saving }) {
   const handleSave = (status) => {
     if (!form.title.trim()) { alert('Workshop title is required'); return; }
     if (!form.date) { alert('Workshop date is required'); return; }
-
     const seatsErr = validateMaxSeats(form.maxSeats);
     if (seatsErr) {
       alert(seatsErr);
       return;
     }
 
-    // Ensure stored value is a number (safe due to regex validation)
     const maxSeats = Number(String(form.maxSeats).trim());
     onSave({ ...form, maxSeats, status });
+
   };
 
   return (
@@ -268,7 +267,6 @@ function WorkshopForm({ initial, onClose, onSave, saving }) {
 }
 
 export default function WorkshopManagement() {
-  const navigate = useNavigate();
   const location = useLocation();
   const dispatch = useDispatch();
 
@@ -372,6 +370,7 @@ export default function WorkshopManagement() {
       date: editWorkshop.date ? new Date(editWorkshop.date).toISOString().split('T')[0] : '',
       feeType: editWorkshop.isFree ? 'Free' : 'Paid',
       trainerName: editWorkshop.trainerName || '',
+      maxSeats: editWorkshop.maxSeats != null ? String(editWorkshop.maxSeats) : '',
     } : null;
 
     return (
