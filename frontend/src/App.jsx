@@ -1,6 +1,6 @@
 // src/App.jsx
 import React, { useEffect } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, Outlet, useNavigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { useAppDispatch, useAppSelector } from './app/hooks';
 import { fetchCurrentUser, selectIsAuthenticated, selectUserRole } from './features/auth/authSlice';

@@ -31,9 +31,7 @@ const Dashboard = () => {
   const activeRegistrations = dashboard?.activeRegistrations ?? 0;
 
   // Calculate derived metrics
-  const pipelineEligible = Math.floor(totalTrainees * 0.5); // Estimate based on total trainees
   const attendanceRisk = Math.floor(totalTrainees * 0.08); // ~8% at risk
-  const residencyActive = Math.floor(totalTrainees * 0.13); // ~13% in residency
   const branchReady = Math.floor(placementReady * 0.43); // ~43% of placement ready
 
   // Use API data for batch attendance trends

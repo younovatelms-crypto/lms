@@ -681,20 +681,6 @@ const btnSchedule = (mobile) => ({
   whiteSpace: 'nowrap',
 });
 
-const actBtn = (color, disabled = false) => ({
-  padding: '6px 10px',
-  borderRadius: 6,
-  fontSize: 12,
-  fontWeight: 700,
-  cursor: disabled ? 'not-allowed' : 'pointer',
-  opacity: disabled ? 0.45 : 1,
-  fontFamily: 'inherit',
-  border: `1px solid ${color}33`,
-  background: '#fff',
-  color,
-  transition: 'all 0.15s ease',
-});
-
 const input = { width: '100%', boxSizing: 'border-box', padding: '9px 11px', borderRadius: 8, border: '1px solid #dbe3ed', fontSize: 13, fontFamily: 'inherit', color: '#172033', background: '#fff' };
 
 // Filter bar: a single column on mobile, a responsive row on desktop.
