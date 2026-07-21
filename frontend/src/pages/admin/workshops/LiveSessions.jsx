@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import {
   WORKSHOPS_MOCK,
   WORKSHOP_REGISTRATIONS_MOCK,
@@ -68,7 +67,6 @@ function SessionCard({ workshop, onSelect, isActive }) {
 }
 
 export default function LiveSessions() {
-  const navigate = useNavigate();
   const [selectedSession, setSelectedSession] = useState(null);
   const [sessionActive, setSessionActive] = useState(false);
   const [announcement, setAnnouncement] = useState('');

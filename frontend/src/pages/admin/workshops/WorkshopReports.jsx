@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { WORKSHOPS_MOCK, WORKSHOP_REGISTRATIONS_MOCK, normalizeWorkshopStatus, formatDateTime } from './workshopMockData';
+import { WORKSHOPS_MOCK, WORKSHOP_REGISTRATIONS_MOCK, normalizeWorkshopStatus } from './workshopMockData';
 
 const S = {
   page:    { padding: '20px 28px', fontFamily: 'Public Sans, system-ui, sans-serif', background: '#F1F5F9', minHeight: '100vh' },
@@ -96,13 +95,10 @@ function LineChart({ data, labels, color, height = 80 }) {
 const REPORT_SECTIONS = ['Workshop Performance', 'Revenue', 'Attendance', 'Registrations', 'Completion', 'Feedback', 'Trainer Performance', 'Top Workshops'];
 
 export default function WorkshopReports() {
-  const navigate = useNavigate();
   const [activeSection, setActiveSection] = useState('Workshop Performance');
   const [dateRange, setDateRange] = useState('6m');
 
   const total     = WORKSHOPS_MOCK.length;
-  const completed = WORKSHOPS_MOCK.filter(w => normalizeWorkshopStatus(w.status) === 'completed').length;
-  const totalRegs = WORKSHOP_REGISTRATIONS_MOCK.length;
   const revenue   = WORKSHOPS_MOCK.filter(w => w.billing === 'Paid').reduce((a, w) => a + (w.fee || 499) * (w.registeredStudents || 0), 0);
   const attAvg    = 74;
   const certCount = WORKSHOP_REGISTRATIONS_MOCK.filter(r => r.certificateEligible).length;
@@ -157,7 +153,7 @@ export default function WorkshopReports() {
       <div style={{ display: 'flex', gap: 6, marginBottom: 16, flexWrap: 'wrap' }}>
         {REPORT_SECTIONS.map(sec => (
           <button key={sec} onClick={() => setActiveSection(sec)} style={{
-            padding: '7px 14px', borderRadius: 9, border: 'none', cursor: 'pointer',
+            padding: '7px 14px', borderRadius: 9, cursor: 'pointer',
             fontSize: 12, fontWeight: 700, fontFamily: 'inherit',
             background: activeSection === sec ? '#1E3A5F' : '#fff',
             color: activeSection === sec ? '#fff' : '#64748B',
