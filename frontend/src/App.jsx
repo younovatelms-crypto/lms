@@ -27,6 +27,7 @@ import HRLayout      from './components/hr/HRLayout';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
+import ForcePasswordChangePage from './pages/ForcePasswordChangePage';
 
 import AdminDashboard    from './pages/admin/Dashboard';
 import AdminTrainees     from './pages/admin/Trainees';
@@ -137,9 +138,10 @@ function App() {
     <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
       <Routes>
         {/* ── Auth pages (no layout wrapper) ──────────────────────────── */}
-        <Route path="/login"           element={<LoginPage />} />
-        <Route path="/register"        element={<RegisterPage />} />
-        <Route path="/forgot_password" element={<ForgotPasswordPage />} />
+        <Route path="/login"                element={<LoginPage />} />
+        <Route path="/register"             element={<RegisterPage />} />
+        <Route path="/forgot_password"      element={<ForgotPasswordPage />} />
+        <Route path="/force-password-change" element={<ForcePasswordChangePage />} />
 
         {/* ── Public Landing Website ──────────────────────────────────── */}
         <Route element={<PublicLayout />}>

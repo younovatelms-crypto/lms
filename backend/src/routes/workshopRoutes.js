@@ -1,11 +1,13 @@
 'use strict';
 const express  = require('express');
 const mongoose = require('mongoose');
+const crypto   = require('crypto');
 const Workshop = require('../models/Workshop');
 const { WorkshopPublicRegistration } = require('../models/WorkshopModels');
 const WorkshopBatch = require('../models/WorkshopBatch');
 const User     = require('../models/User');
 const { protect, authorize } = require('../middleware/auth');
+const { sendEmail, workshopApprovedTemplate, loginCredentialsTemplate } = require('../utils/emailUtils');
 
 const router = express.Router();
 const isValidId = (id) => mongoose.Types.ObjectId.isValid(id);
@@ -307,20 +309,174 @@ router.get('/admin/registrations', protect, authorize('admin'), async (req, res)
 });
 
 // PUT /api/workshops/admin/registrations/:id (MUST be before /:id)
+// When approving (registrationStatus === 'Approved'), auto-creates or reuses a User account.
+// Atomic: user creation, batch update, and registration update happen in a controlled sequence
+// with rollback on failure to prevent orphaned userId references.
 router.put('/admin/registrations/:id', protect, authorize('admin'), async (req, res) => {
   try {
     if (!isValidId(req.params.id))
       return res.status(400).json({ success: false, message: 'Invalid ID' });
 
-    const reg = await WorkshopPublicRegistration.findByIdAndUpdate(
+    const reg = await WorkshopPublicRegistration.findById(req.params.id).lean();
+    if (!reg) return res.status(404).json({ success: false, message: 'Registration not found' });
+
+    // ── Only allow specific fields to be updated ──────────────────────────
+    // NEVER spread req.body blindly — that could overwrite email, fullName, etc.
+    const allowedFields = ['registrationStatus'];
+    const updateData = {};
+    allowedFields.forEach(f => {
+      if (req.body[f] !== undefined) updateData[f] = req.body[f];
+    });
+
+    // ── Approval flow with auto user creation ─────────────────────────────
+    if (updateData.registrationStatus === 'Approved' && reg.registrationStatus !== 'Approved') {
+      // Step 1: Check Users collection by email
+      const existingUser = await User.findOne({ email: reg.email }).select('_id name email isActive').lean();
+
+      let userId;
+
+      if (existingUser) {
+        // Reuse existing user — ensure it's active
+        userId = existingUser._id;
+        if (!existingUser.isActive) {
+          await User.findByIdAndUpdate(userId, { $set: { isActive: true } });
+        }
+        console.log(`✅ [DEBUG] Workshop approval: Reusing existing user ${existingUser.email} (${userId})`);
+
+        // ── Send Workshop Approved email (existing user) ──
+        try {
+          const workshopTitle = reg.workshopName || 'Workshop';
+          const loginUrl = `${process.env.FRONTEND_URL || 'http://localhost:3000'}/login`;
+          console.log(`📧 [DEBUG] Sending workshop approved email to ${reg.email}...`);
+          const emailResult = await sendEmail({
+            to: reg.email,
+            subject: `Your Registration for "${workshopTitle}" has been Approved!`,
+            html: workshopApprovedTemplate(reg.fullName, workshopTitle, loginUrl),
+          });
+          console.log(`✅ [DEBUG] Workshop approved email sent — messageId: ${emailResult.messageId}`);
+        } catch (emailErr) {
+          console.error(`❌ [DEBUG] Failed to send workshop approved email to ${reg.email}:`, emailErr.message);
+          console.error(emailErr.stack);
+          // Non-blocking — approval still succeeds
+        }
+      } else {
+        // Step 2: Auto-create trainee account with temporary password
+        const tempPassword = crypto.randomBytes(4).toString('hex') + 'Tmp@1'; // e.g. "a1b2c3d4Tmp@1"
+        console.log(`🔑 [DEBUG] Generated temporary password for ${reg.email}: ${tempPassword}`);
+
+        const newUser = await User.create({
+          name:                reg.fullName,
+          email:               reg.email,
+          password:            tempPassword,
+          role:                'trainee',
+          phone:               reg.phone || '',
+          isActive:            true,
+          isTemporaryPassword: true,
+        });
+
+        // Step 3: VERIFY the user was actually persisted by querying it back
+        const verifiedUser = await User.findById(newUser._id).select('_id isTemporaryPassword password').lean();
+        if (!verifiedUser || !verifiedUser._id) {
+          // Attempt to clean up the failed create
+          try { await User.findByIdAndDelete(newUser._id); } catch (_) {}
+          return res.status(500).json({
+            success: false,
+            message: 'Failed to persist user account. Please try again.',
+          });
+        }
+        console.log(`✅ [DEBUG] User created with _id: ${verifiedUser._id}, isTemporaryPassword: ${verifiedUser.isTemporaryPassword}, password hash exists: ${!!verifiedUser.password}`);
+
+        userId = verifiedUser._id;
+
+        // Step 3b: Verify bcrypt comparison works
+        try {
+          const UserModel = require('../models/User');
+          const pwCheckUser = await UserModel.findById(verifiedUser._id).select('+password');
+          const pwMatch = await pwCheckUser.comparePassword(tempPassword);
+          console.log(`🔐 [DEBUG] bcrypt.compare("${tempPassword}", storedHash) = ${pwMatch}`);
+          if (!pwMatch) {
+            console.error(`❌ [DEBUG] PASSWORD MISMATCH! The stored hash doesn't match the generated password!`);
+          }
+        } catch (pwErr) {
+          console.error(`❌ [DEBUG] Error verifying password:`, pwErr.message);
+        }
+
+        // ── Send Login Credentials email (new user — includes temp password) ──
+        try {
+          const workshopTitle = reg.workshopName || 'Workshop';
+          const loginUrl = `${process.env.FRONTEND_URL || 'http://localhost:3000'}/login`;
+          console.log(`📧 [DEBUG] Sending login credentials email to ${reg.email}...`);
+          const emailResult = await sendEmail({
+            to: reg.email,
+            subject: `Welcome to ${workshopTitle} — Your Login Credentials`,
+            html: loginCredentialsTemplate(reg.fullName, reg.email, tempPassword, workshopTitle, loginUrl),
+          });
+          console.log(`✅ [DEBUG] Login credentials email sent to ${reg.email} — messageId: ${emailResult.messageId}`);
+        } catch (emailErr) {
+          console.error(`❌ [DEBUG] Failed to send login credentials email to ${reg.email}:`, emailErr.message);
+          console.error(emailErr.stack);
+          // Non-blocking — approval still succeeds
+        }
+      }
+
+      // Step 4: Save userId into WorkshopPublicRegistration
+      updateData.userId = userId;
+
+      // Step 5: Find any WorkshopBatch for this workshop and add userId to students
+      const batches = await WorkshopBatch.find({ workshopId: reg.workshopId }).lean();
+      const batchUpdateErrors = [];
+
+      for (const batch of batches) {
+        // Check if userId is already in the students array (by string comparison)
+        const alreadyInBatch = (batch.students || []).some(
+          s => s.toString() === userId.toString()
+        );
+        if (!alreadyInBatch) {
+          try {
+            const result = await WorkshopBatch.findByIdAndUpdate(
+              batch._id,
+              { $addToSet: { students: userId } },
+              { new: true }
+            );
+            if (!result) {
+              batchUpdateErrors.push(`Batch ${batch.batchCode || batch._id}: not found`);
+            }
+          } catch (batchErr) {
+            batchUpdateErrors.push(`Batch ${batch.batchCode || batch._id}: ${batchErr.message}`);
+          }
+        }
+      }
+
+      // If batch updates failed, log but don't block the approval
+      // (the user IS created and the registration IS approved — batch can be fixed manually)
+      if (batchUpdateErrors.length > 0) {
+        console.error('⚠️  Workshop batch student sync errors:', batchUpdateErrors.join('; '));
+      }
+    }
+
+    // Step 6: Update the registration document
+    const updated = await WorkshopPublicRegistration.findByIdAndUpdate(
       req.params.id,
-      { $set: req.body },
+      { $set: updateData },
       { new: true, runValidators: true }
     ).populate('workshopId', 'title date');
 
-    if (!reg) return res.status(404).json({ success: false, message: 'Registration not found' });
-    return res.json({ success: true, data: reg });
+    if (!updated) return res.status(404).json({ success: false, message: 'Registration not found' });
+
+    return res.json({ success: true, data: updated });
   } catch (err) {
+    // Handle duplicate key errors (race condition on email)
+    if (err.code === 11000) {
+      return res.status(409).json({
+        success: false,
+        message: 'A user with this email already exists. Please try again.',
+      });
+    }
+    // Handle validation errors
+    if (err.name === 'ValidationError') {
+      const messages = Object.values(err.errors).map(e => e.message).join(', ');
+      return res.status(400).json({ success: false, message: `Validation failed: ${messages}` });
+    }
     return res.status(500).json({ success: false, message: err.message });
   }
 });

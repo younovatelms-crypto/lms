@@ -162,6 +162,7 @@ const changePassword = async (req, res) => {
 
   user.password     = newPassword;
   user.sessionToken = generateSessionToken(); // invalidate all sessions
+  user.isTemporaryPassword = false; // clear temp password flag on successful change
   await user.save();
 
   return res.json({ success: true, message: 'Password changed successfully.' });
