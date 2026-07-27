@@ -1,4 +1,3 @@
-// src/features/workshops/workshopSlice.js
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 import axios from 'axios';
 
@@ -131,7 +130,8 @@ export const updateWorkshopRegistration = createAsyncThunk(
   async ({ id, ...updates }, { getState, rejectWithValue }) => {
     try {
       const { data } = await axios.put(`${API}/api/workshops/admin/registrations/${id}`, updates, authHeader(getState));
-      return data.data || data;
+      // data may contain: { success, data, temporaryPassword }
+      return data; // Return full response so we can access temporaryPassword
     } catch (err) {
       return rejectWithValue(err.response?.data?.message || 'Failed to update registration');
     }
@@ -146,6 +146,22 @@ export const deleteWorkshopRegistration = createAsyncThunk(
       return id;
     } catch (err) {
       return rejectWithValue(err.response?.data?.message || 'Failed to delete registration');
+    }
+  }
+);
+
+export const resetWorkshopRegistrationPassword = createAsyncThunk(
+  'workshops/resetRegistrationPassword',
+  async (id, { getState, rejectWithValue }) => {
+    try {
+      const { data } = await axios.post(
+        `${API}/api/workshops/admin/registrations/${id}/reset-password`,
+        {},
+        authHeader(getState)
+      );
+      return data; // { success, message, temporaryPassword?, data? }
+    } catch (err) {
+      return rejectWithValue(err.response?.data?.message || 'Failed to reset password');
     }
   }
 );
@@ -263,6 +279,10 @@ const workshopSlice = createSlice({
     registrationsMeta:     null,
     registrationsStatus:   'idle',
     registrationsError:    null,
+    // Temp password from approval (dev mode)
+    temporaryPassword:     null,
+    tempPasswordRegName:   null,
+    tempPasswordRegEmail:  null,
     // Submit
     submitStatus:          'idle',
     submitError:           null,
@@ -288,6 +308,11 @@ const workshopSlice = createSlice({
       state.publicError = null; state.adminError = null;
       state.currentError = null; state.submitError = null;
       state.batchSubmitError = null; state.batchesError = null;
+    },
+    clearTemporaryPassword(state) {
+      state.temporaryPassword = null;
+      state.tempPasswordRegName = null;
+      state.tempPasswordRegEmail = null;
     },
   },
   extraReducers: (builder) => {
@@ -327,10 +352,28 @@ const workshopSlice = createSlice({
       .addCase(fetchWorkshopRegistrations.fulfilled, (s, a) => { s.registrationsStatus = 'succeeded'; s.registrations = a.payload.registrations || []; s.registrationsMeta = a.payload.meta || null; })
       .addCase(fetchWorkshopRegistrations.rejected,  (s, a) => { s.registrationsStatus = 'failed'; s.registrationsError = a.payload; })
       // updateWorkshopRegistration
-      .addCase(updateWorkshopRegistration.fulfilled, (s, a) => {
-        const idx = s.registrations.findIndex(r => r._id === a.payload._id);
-        if (idx !== -1) s.registrations[idx] = a.payload;
+      .addCase(updateWorkshopRegistration.pending, (s) => {
+        s.registrationsStatus = 'loading';
+        s.temporaryPassword = null;
+        s.tempPasswordRegName = null;
+        s.tempPasswordRegEmail = null;
       })
+      .addCase(updateWorkshopRegistration.fulfilled, (s, a) => {
+        s.registrationsStatus = 'succeeded';
+        // Update the registration in the list
+        if (a.payload?.data) {
+          const idx = s.registrations.findIndex(r => r._id === a.payload.data._id);
+          if (idx !== -1) s.registrations[idx] = a.payload.data;
+        }
+        // Capture temporaryPassword for dev mode
+        if (a.payload?.temporaryPassword) {
+          s.temporaryPassword = a.payload.temporaryPassword;
+          s.tempPasswordRegName = a.payload.data?.fullName || '';
+          s.tempPasswordRegEmail = a.payload.data?.email || '';
+          console.log(`🔐 [DEV MODE] Temporary password captured in Redux: ${a.payload.temporaryPassword}`);
+        }
+      })
+      .addCase(updateWorkshopRegistration.rejected,  (s, a) => { s.registrationsStatus = 'failed'; s.registrationsError = a.payload; })
       // deleteWorkshopRegistration
       .addCase(deleteWorkshopRegistration.fulfilled, (s, a) => { s.registrations = s.registrations.filter(r => r._id !== a.payload); })
       // createWorkshopBatch
@@ -375,7 +418,7 @@ const workshopSlice = createSlice({
   },
 });
 
-export const { clearWorkshopError } = workshopSlice.actions;
+export const { clearWorkshopError, clearTemporaryPassword } = workshopSlice.actions;
 
 // Selectors
 export const selectPublicWorkshops     = (s) => s.workshops.publicWorkshops;
@@ -390,6 +433,9 @@ export const selectWorkshopStatsStatus = (s) => s.workshops.statsStatus;
 export const selectWsRegistrations     = (s) => s.workshops.registrations;
 export const selectWsRegistrationsMeta = (s) => s.workshops.registrationsMeta;
 export const selectWsRegistrationsStatus = (s) => s.workshops.registrationsStatus;
+export const selectTemporaryPassword   = (s) => s.workshops.temporaryPassword;
+export const selectTempPasswordRegName = (s) => s.workshops.tempPasswordRegName;
+export const selectTempPasswordRegEmail = (s) => s.workshops.tempPasswordRegEmail;
 export const selectSubmitStatus        = (s) => s.workshops.submitStatus;
 export const selectSubmitError         = (s) => s.workshops.submitError;
 export const selectWsBatches           = (s) => s.workshops.batches;
@@ -407,3 +453,4 @@ export const selectAssignTrainerError  = (s) => s.workshops.assignTrainerError;
 export const selectUnassignTrainerStatus = (s) => s.workshops.unassignTrainerStatus;
 
 export default workshopSlice.reducer;
+

@@ -2,7 +2,8 @@
 'use strict';
 const nodemailer = require('nodemailer');
 
-const transporter = nodemailer.createTransport({
+// ── SMTP Configuration ────────────────────────────────────────────────────────
+const smtpConfig = {
   host:   process.env.SMTP_HOST,
   port:   Number(process.env.SMTP_PORT) || 587,
   secure: process.env.SMTP_SECURE === 'true',
@@ -10,17 +11,86 @@ const transporter = nodemailer.createTransport({
     user: process.env.SMTP_USER,
     pass: process.env.SMTP_PASS,
   },
+};
+
+console.log('\n════════════════════════════════════════════');
+console.log('📧 SMTP Configuration');
+console.log('════════════════════════════════════════════');
+console.log(`   SMTP_HOST:        ${process.env.SMTP_HOST || 'NOT SET'}`);
+console.log(`   SMTP_PORT:        ${Number(process.env.SMTP_PORT) || 587}`);
+console.log(`   SMTP_SECURE:      ${process.env.SMTP_SECURE || 'false'}`);
+console.log(`   SMTP_USER:        ${process.env.SMTP_USER || 'NOT SET'}`);
+console.log(`   SMTP_PASS:        ${process.env.SMTP_PASS ? process.env.SMTP_PASS.substring(0, 10) + '...' : 'NOT SET'}`);
+console.log(`   SMTP_FROM:        ${process.env.SMTP_FROM || 'NOT SET'}`);
+console.log('════════════════════════════════════════════\n');
+
+const transporter = nodemailer.createTransport(smtpConfig);
+
+// ── Verify SMTP connection on startup ──────────────────────────────────────
+transporter.verify((err, success) => {
+  if (err) {
+    console.error('❌ SMTP CONNECTION VERIFICATION FAILED:');
+    console.error(`   Error: ${err.message}`);
+    console.error(`   Full error:`, err);
+    console.error('   Check your SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS in .env');
+    console.error('   For Brevo: SMTP_HOST should be smtp-relay.brevo.com');
+  } else {
+    console.log(`✅ SMTP connection verified successfully — ready to send emails`);
+  }
 });
 
 const sendEmail = async ({ to, subject, html }) => {
-  const info = await transporter.sendMail({
-    from:    process.env.SMTP_FROM || `"Younovate LMS" <noreply@younovate.in>`,
-    to, subject, html,
-  });
-  if (process.env.NODE_ENV !== 'production') {
-    console.log(`📧  Email sent to ${to} — messageId: ${info.messageId}`);
+  const from = process.env.SMTP_FROM || `"Younovate LMS" <noreply@younovate.in>`;
+  
+  console.log(`\n📧 SENDING EMAIL`);
+  console.log(`   From:    ${from}`);
+  console.log(`   To:      ${to}`);
+  console.log(`   Subject: ${subject}`);
+  
+  try {
+    const info = await transporter.sendMail({
+      from,
+      to,
+      subject,
+      html,
+    });
+    
+    console.log(`✅ Email sent successfully to ${to}`);
+    console.log(`   Message ID: ${info.messageId}`);
+    console.log(`   Response:   ${info.response}`);
+    console.log(`   Accepted:   ${info.accepted}`);
+    console.log(`   Rejected:   ${info.rejected}`);
+    
+    return info;
+  } catch (err) {
+    console.error(`❌ EMAIL SENDING FAILED to ${to}`);
+    console.error(`   Error name:    ${err.name}`);
+    console.error(`   Error message: ${err.message}`);
+    console.error(`   Error code:    ${err.code}`);
+    console.error(`   Error command: ${err.command}`);
+    console.error(`   Full error:`, err);
+    console.error(`   SMTP Host: ${process.env.SMTP_HOST}`);
+    console.error(`   SMTP Port: ${process.env.SMTP_PORT}`);
+    console.error(`   SMTP User: ${process.env.SMTP_USER}`);
+    
+    // Check for common issues
+    if (err.message && err.message.includes('Invalid login')) {
+      console.error(`   🔴 INVALID LOGIN: Check SMTP_USER and SMTP_PASS`);
+      console.error(`   🔴 For Brevo, SMTP_PASS should be your xsmtpsib-... API key`);
+    }
+    if (err.message && err.message.includes('getaddrinfo')) {
+      console.error(`   🔴 DNS LOOKUP FAILED: Check SMTP_HOST`);
+      console.error(`   🔴 For Brevo, SMTP_HOST should be smtp-relay.brevo.com`);
+    }
+    if (err.code === 'EAUTH') {
+      console.error(`   🔴 AUTHENTICATION FAILED: Check SMTP_USER and SMTP_PASS`);
+    }
+    if (err.code === 'ESOCKET') {
+      console.error(`   🔴 SOCKET ERROR: Check SMTP_HOST and SMTP_PORT`);
+    }
+    
+    throw err; // Re-throw so caller can handle
   }
-  return info;
 };
 
 // ── OTP email template ────────────────────────────────────────────────────────

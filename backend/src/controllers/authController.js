@@ -59,11 +59,51 @@ const login = async (req, res) => {
   if (!email || !password)
     return res.status(400).json({ success: false, message: 'email and password are required' });
 
+  const LOG_LINE = '═'.repeat(50);
+  console.log(`\n${LOG_LINE}`);
+  console.log(`🔐 LOGIN DEBUG`);
+  console.log(`${LOG_LINE}`);
+  console.log(`   Email submitted:     ${email}`);
+
   const user = await User.findOne({ email: email.toLowerCase() }).select('+password +sessionToken');
-  if (!user || !(await user.comparePassword(password)))
+  if (!user) {
+    console.log(`   ❌ User NOT FOUND in database for email: ${email}`);
+    console.log(`${LOG_LINE}\n`);
     return res.status(401).json({ success: false, message: 'Invalid email or password' });
-  if (!user.isActive)
+  }
+
+  console.log(`   ✅ User FOUND:`);
+  console.log(`      User ID:          ${user._id}`);
+  console.log(`      Name:             ${user.name}`);
+  console.log(`      Role:             ${user.role}`);
+  console.log(`      isActive:         ${user.isActive}`);
+  console.log(`      isTemporary:      ${user.isTemporaryPassword}`);
+  console.log(`      Password hash:    ${user.password ? user.password.substring(0, 30) + '...' : 'MISSING!'}`);
+
+  const pwMatch = await user.comparePassword(password);
+  console.log(`   bcrypt.compare():   ${pwMatch}`);
+
+  if (!pwMatch) {
+    console.log(`   ❌ PASSWORD MISMATCH!`);
+    // Try to find exact user to debug further
+    console.log(`   Debug: Checking if hash is corrupted...`);
+    try {
+      const bcrypt = require('bcryptjs');
+      console.log(`   bcrypt rehash test: ${await bcrypt.compare(password, user.password)}`);
+    } catch (e) {
+      console.log(`   bcrypt error: ${e.message}`);
+    }
+    console.log(`${LOG_LINE}\n`);
+    return res.status(401).json({ success: false, message: 'Invalid email or password' });
+  }
+
+  console.log(`   ✅ Password MATCH!`);
+
+  if (!user.isActive) {
+    console.log(`   ❌ Account is DEACTIVATED`);
+    console.log(`${LOG_LINE}\n`);
     return res.status(403).json({ success: false, message: 'Account has been deactivated. Contact admin.' });
+  }
 
   user.sessionToken = generateSessionToken();
   user.lastLoginAt  = new Date();
@@ -72,6 +112,10 @@ const login = async (req, res) => {
   const accessToken  = generateAccessToken(user);
   const refreshToken = generateRefreshToken(user);
   setRefreshCookie(res, refreshToken);
+
+  console.log(`   ✅ JWT GENERATED:    ${accessToken.substring(0, 40)}...`);
+  console.log(`   ✅ Login SUCCESS for ${email}`);
+  console.log(`${LOG_LINE}\n`);
 
   return res.json({ success: true, accessToken, user: user.toPublic(), role: user.role });
 };

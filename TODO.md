@@ -1,31 +1,14 @@
-# Workshop Approval Flow Implementation
+# Implementation Progress
 
-## Step 1: Backend - Email Templates ✅
-- [x] Add `workshopApprovedTemplate` (existing user)
-- [x] Add `loginCredentialsTemplate` (new user with temp password)
+## Step 1: Backend - Add Reset Password Endpoint
+- [x] Add `POST /api/workshops/admin/registrations/:id/reset-password` to `workshopRoutes.js`
 
-## Step 2: Backend - Approval Route ✅
-- [x] Send "Workshop Approved" email when reusing existing user
-- [x] Send "Login Credentials" email when creating new user (with temp password)
-- [x] Set `isTemporaryPassword = false` in `changePassword` controller
-- [x] Added DEBUG logging for email status, password generation, and bcrypt comparison
+## Step 2: Frontend - Add Reset Password Thunk to workshopSlice.js
+- [x] Add `resetWorkshopRegistrationPassword` thunk + reducer
 
-## Step 3: Frontend - Auth Slice ✅
-- [x] `isTemporaryPassword` included in user object (from backend toPublic()) — `selectCurrentUser` selector works
+## Step 3: Frontend - Add "Reset Password" button to WorkshopRegistrations.jsx
+- [x] Add button + modal for reset flow
 
-## Step 4: Frontend - Login Page ✅
-- [x] Redirect to `/force-password-change` when `currentUser?.isTemporaryPassword === true`
-
-## Step 5: Frontend - Force Password Change Page ✅
-- [x] Create new page component
-- [x] Style consistently with existing auth pages
-- [x] On success, dispatch `logout()` (clears token/localStorage) and redirect to `/login` with `state: { passwordChanged: true }`
-
-## Step 6: Frontend - App Routes ✅
-- [x] Add `/force-password-change` route (no layout, unprotected)
-- [x] Import ForcePasswordChangePage component
-
-## Step 7: Verification ✅
-- [x] Frontend build compiles successfully
-- [x] All code changes reviewed and confirmed correct
+## Step 4: Verify Complete Flow
+- [x] Verify Registration → Approval → User Creation → Login → Force Password Change works
 
