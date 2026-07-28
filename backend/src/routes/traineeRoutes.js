@@ -352,19 +352,74 @@ router.get('/workshop-batches', async (req, res) => {
 
 // GET /api/trainee/workshop-sessions
 // Returns upcoming + live workshop sessions for the trainee's batches
+// FIXED: Added comprehensive debug logging to trace the full linkage
 router.get('/workshop-sessions', async (req, res) => {
   try {
-    const myBatches = await WorkshopBatch.find({ students: req.user._id }).select('_id').lean();
+    const userId = req.user._id;
+    console.log(`\n═══════════════════════════════════════════════════════`);
+    console.log(`🔍 [WORKSHOP-SESSIONS] Trainee: ${userId} (${req.user.email})`);
+
+    const myBatches = await WorkshopBatch.find({ students: userId }).select('_id workshopId batchName batchCode').lean();
+    console.log(`   Found ${myBatches.length} WorkshopBatch(es) for this trainee:`);
+    myBatches.forEach(b => {
+      console.log(`      - Batch: ${b._id} | Name: ${b.batchName} | Code: ${b.batchCode} | WorkshopId: ${b.workshopId}`);
+    });
+
     const batchIds  = myBatches.map(b => b._id);
+    console.log(`   Batch IDs for query: ${batchIds.length > 0 ? batchIds.join(', ') : 'EMPTY — NO MATCHING BATCHES!'}`);
+
     const filter = { sessionType: 'WORKSHOP', workshopBatchId: { $in: batchIds } };
     if (req.query.status) filter.status = req.query.status;
+
     const sessions = await Session.find(filter)
       .populate('trainerId', 'name email profilePicture')
       .populate({ path: 'workshopBatchId', populate: { path: 'workshopId', select: 'title date mode' } })
       .sort({ scheduledAt: 1 })
       .lean();
+
+    console.log(`   Found ${sessions.length} WORKSHOP session(s) matching these batches:`);
+    sessions.forEach(s => {
+      console.log(`      - Session: ${s._id} | Title: ${s.title} | Status: ${s.status} | workshopBatchId: ${s.workshopBatchId?._id || s.workshopBatchId} | TrainerId: ${s.trainerId?._id || s.trainerId}`);
+    });
+
+    if (sessions.length === 0) {
+      // DEBUG: Check if there are ANY workshop sessions at all
+      const allWsSessions = await Session.find({ sessionType: 'WORKSHOP' }).limit(10).lean();
+      console.log(`   📊 Total WORKSHOP sessions in DB: ${allWsSessions.length}`);
+      if (allWsSessions.length > 0) {
+        console.log(`   Sample workshop sessions in DB:`);
+        allWsSessions.forEach(s => {
+          console.log(`      - ${s.title} | workshopBatchId: ${s.workshopBatchId} | status: ${s.status}`);
+        });
+
+        // Check if the batchIds match any session's workshopBatchId
+        const matchingSessions = await Session.find({
+          sessionType: 'WORKSHOP',
+          workshopBatchId: { $in: batchIds }
+        }).countDocuments();
+        console.log(`   🔴 CRITICAL: Sessions matching trainee's batches: ${matchingSessions}`);
+
+        if (matchingSessions === 0 && batchIds.length > 0) {
+          // Check if any session has a workshopBatchId that's in our batchIds
+          const allSessionsWithBatch = await Session.find({
+            sessionType: 'WORKSHOP',
+            workshopBatchId: { $exists: true, $ne: null }
+          }).select('_id title workshopBatchId').lean();
+          console.log(`   🔴 All WORKSHOP sessions with workshopBatchId set:`);
+          allSessionsWithBatch.forEach(s => {
+            const match = batchIds.some(bid => bid.toString() === (s.workshopBatchId?.toString() || ''));
+            console.log(`      - ${s.title} | workshopBatchId: ${s.workshopBatchId} | MATCHES trainee batch: ${match ? '✅ YES' : '❌ NO'}`);
+          });
+        }
+      } else {
+        console.log(`   🔴 NO WORKSHOP SESSIONS EXIST IN DATABASE. Create a session first.`);
+      }
+    }
+    console.log(`═══════════════════════════════════════════════════════\n`);
+
     return res.json({ success: true, sessions });
   } catch (err) {
+    console.error(`🔴 [WORKSHOP-SESSIONS] Error:`, err);
     return res.status(500).json({ success: false, message: err.message });
   }
 });

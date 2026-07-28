@@ -68,3 +68,4 @@ workshopSchema.index({ date: 1 });
 workshopSchema.index({ createdBy: 1 });
 
 module.exports = mongoose.models.Workshop || mongoose.model('Workshop', workshopSchema);
+

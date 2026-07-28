@@ -81,8 +81,10 @@ const userSchema = new mongoose.Schema({
   // ── HR-specific ─────────────────────────────────────────────────────────────
   employeeId:     { type: String, default: '' },
 
-  // ── Auth fields (select: false — never leaked) ────────────────────────────
+// ── Auth fields (select: false — never leaked) ────────────────────────────
   isTemporaryPassword:   { type: Boolean, default: false },
+  isWorkshopUser:        { type: Boolean, default: false },
+  accountStatus:         { type: String, enum: ['Active', 'Inactive', 'Suspended'], default: 'Active' },
   sessionToken:          { type: String, select: false },
   refreshToken:          { type: String, select: false },
   lastLoginAt:           { type: Date },

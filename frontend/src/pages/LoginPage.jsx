@@ -6,6 +6,7 @@ import {
   login,
   selectIsAuthenticated,
   selectUserRole,
+  selectCurrentUser,
   selectAuthStatus,
   selectAuthError,
   clearError,
@@ -26,6 +27,7 @@ export default function LoginPage() {
   const navigate        = useNavigate();
   const isAuthenticated = useAppSelector(selectIsAuthenticated);
   const role            = useAppSelector(selectUserRole);
+  const currentUser     = useAppSelector(selectCurrentUser);
   const status          = useAppSelector(selectAuthStatus);
   const error           = useAppSelector(selectAuthError);
 
@@ -36,9 +38,14 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (isAuthenticated && role) {
+      // ── If user has a temporary password, force them to change it first ──
+      if (currentUser?.isTemporaryPassword) {
+        navigate('/force-password-change', { replace: true });
+        return;
+      }
       navigate(ROLE_REDIRECT[role] || '/', { replace: true });
     }
-  }, [isAuthenticated, role, navigate]);
+  }, [isAuthenticated, role, currentUser, navigate]);
 
   useEffect(() => {
     if (error) {

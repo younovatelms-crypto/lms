@@ -4,12 +4,18 @@ import {
   fetchWorkshopRegistrations,
   updateWorkshopRegistration,
   deleteWorkshopRegistration,
+  resetWorkshopRegistrationPassword,
   createWorkshopBatch,
   fetchWorkshopBatches,
   selectWsRegistrations,
   selectWsRegistrationsMeta,
   selectWsRegistrationsStatus,
+  clearTemporaryPassword,
+  selectTemporaryPassword,
+  selectTempPasswordRegName,
+  selectTempPasswordRegEmail,
 } from '../../../features/workshops/workshopSlice';
+import toast from 'react-hot-toast';
 
 const S = {
   page:  { padding: '20px 28px', fontFamily: 'Public Sans, system-ui, sans-serif', background: '#F1F5F9', minHeight: '100vh' },
@@ -50,6 +56,8 @@ export default function WorkshopRegistrationsAdmin() {
   const [viewReg, setViewReg] = useState(null);
   const [busyId, setBusyId] = useState(null);
 
+  const [tempPwModal, setTempPwModal] = useState(null); // { fullName, email, temporaryPassword }
+
   const [selectedIds, setSelectedIds] = useState([]);
   const [createOpen, setCreateOpen] = useState(false);
   const [createBusy, setCreateBusy] = useState(false);
@@ -77,19 +85,57 @@ export default function WorkshopRegistrationsAdmin() {
 
   useEffect(() => { load(page); }, [page]);
 
-  const handleStatusUpdate = async (id, newStatus) => {
+  const handleStatusUpdate = async (id, newStatus, regName, regEmail) => {
     setBusyId(id);
-    await dispatch(updateWorkshopRegistration({ id, registrationStatus: newStatus }));
+    try {
+      const result = await dispatch(updateWorkshopRegistration({ id, registrationStatus: newStatus }));
+      if (updateWorkshopRegistration.fulfilled.match(result)) {
+        // Check if temporaryPassword was returned (dev mode)
+        if (result.payload?.temporaryPassword && newStatus === 'Approved') {
+          setTempPwModal({
+            fullName: regName,
+            email: regEmail,
+            temporaryPassword: result.payload.temporaryPassword,
+          });
+        }
+      }
+    } catch (_) {}
     setBusyId(null);
     load(page);
   };
 
-  const handleDelete = async (id, name) => {
+const handleDelete = async (id, name) => {
     if (!window.confirm(`Delete registration for "${name}"?`)) return;
     setBusyId(id);
     await dispatch(deleteWorkshopRegistration(id));
     setBusyId(null);
     load(page);
+  };
+
+  const handleResetPassword = async (id, regName, regEmail) => {
+    if (!window.confirm(`Reset password for "${regName}" (${regEmail})? This will send a new temporary password via email.`)) return;
+    setBusyId(id);
+    try {
+      const result = await dispatch(resetWorkshopRegistrationPassword(id));
+      if (resetWorkshopRegistrationPassword.fulfilled.match(result)) {
+        const payload = result.payload;
+        // Dev mode: show password in modal
+        if (payload?.temporaryPassword) {
+          setTempPwModal({
+            fullName: regName,
+            email: regEmail,
+            temporaryPassword: payload.temporaryPassword,
+          });
+        } else {
+          toast.success('Password reset email sent successfully!');
+        }
+      } else {
+        toast.error(result.payload || 'Failed to reset password');
+      }
+    } catch (_) {
+      toast.error('Failed to reset password');
+    }
+    setBusyId(null);
   };
 
   const counts = useMemo(() => {
@@ -361,13 +407,18 @@ export default function WorkshopRegistrationsAdmin() {
                           <i className="ti ti-eye" style={{ fontSize: 12 }} />
                         </button>
                         {r.registrationStatus !== 'Approved' && (
-                          <button title="Approve" disabled={busyId === r._id} onClick={() => handleStatusUpdate(r._id, 'Approved')} style={{ width: 28, height: 28, borderRadius: 7, border: '1px solid #BBF7D0', background: '#F0FDF4', color: '#15803D', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                          <button title="Approve" disabled={busyId === r._id} onClick={() => handleStatusUpdate(r._id, 'Approved', r.fullName, r.email)} style={{ width: 28, height: 28, borderRadius: 7, border: '1px solid #BBF7D0', background: '#F0FDF4', color: '#15803D', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                             <i className="ti ti-check" style={{ fontSize: 12 }} />
                           </button>
                         )}
                         {r.registrationStatus !== 'Rejected' && (
                           <button title="Reject" disabled={busyId === r._id} onClick={() => handleStatusUpdate(r._id, 'Rejected')} style={{ width: 28, height: 28, borderRadius: 7, border: '1px solid #FECACA', background: '#FEF2F2', color: '#DC2626', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                             <i className="ti ti-x" style={{ fontSize: 12 }} />
+                          </button>
+                        )}
+{r.registrationStatus === 'Approved' && (
+                          <button title="Reset Password" disabled={busyId === r._id} onClick={() => handleResetPassword(r._id, r.fullName, r.email)} style={{ width: 28, height: 28, borderRadius: 7, border: '1px solid #FED7AA', background: '#FFF7ED', color: '#C2410C', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                            <i className="ti ti-key" style={{ fontSize: 12 }} />
                           </button>
                         )}
                         <button title="Delete" disabled={busyId === r._id} onClick={() => handleDelete(r._id, r.fullName)} style={{ width: 28, height: 28, borderRadius: 7, border: '1px solid #FECACA', background: '#FEF2F2', color: '#DC2626', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -513,6 +564,74 @@ export default function WorkshopRegistrationsAdmin() {
         </div>
       )}
 
+      {/* ── Temp Password Modal (dev mode only) ── */}
+      {tempPwModal && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1100, padding: 16 }} onClick={() => setTempPwModal(null)}>
+          <div style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 460, boxShadow: '0 20px 60px rgba(15,23,42,0.3)', overflow: 'hidden' }} onClick={e => e.stopPropagation()}>
+            <div style={{
+              background: 'linear-gradient(135deg,#065F46,#047857)',
+              padding: '24px 24px 20px',
+              textAlign: 'center',
+            }}>
+              <div style={{ width: 48, height: 48, borderRadius: '50%', background: 'rgba(255,255,255,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 12px' }}>
+                <i className="ti ti-user-check" style={{ fontSize: 22, color: '#fff' }} />
+              </div>
+              <h3 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: '#fff' }}>Workshop Trainee Account Created</h3>
+              <p style={{ margin: '6px 0 0', fontSize: 12, color: 'rgba(255,255,255,0.7)' }}>
+                Development Mode · Temporary Password
+              </p>
+            </div>
+
+            <div style={{ padding: '20px 24px' }}>
+              <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 12, padding: 16, marginBottom: 16 }}>
+                <div style={{ fontSize: 11, fontWeight: 700, color: '#94A3B8', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: 4 }}>Full Name</div>
+                <div style={{ fontSize: 15, fontWeight: 700, color: '#0F172A' }}>{tempPwModal.fullName}</div>
+              </div>
+
+              <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 12, padding: 16, marginBottom: 16 }}>
+                <div style={{ fontSize: 11, fontWeight: 700, color: '#94A3B8', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: 4 }}>Email</div>
+                <div style={{ fontSize: 15, fontWeight: 700, color: '#0F172A' }}>{tempPwModal.email}</div>
+              </div>
+
+              <div style={{ background: '#FFFBEB', border: '2px solid #F59E0B', borderRadius: 12, padding: 16, marginBottom: 16 }}>
+                <div style={{ fontSize: 11, fontWeight: 700, color: '#D97706', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: 6 }}>Temporary Password</div>
+                <div style={{ fontSize: 20, fontWeight: 800, color: '#92400E', fontFamily: 'monospace', letterSpacing: '2px', textAlign: 'center' }}>
+                  {tempPwModal.temporaryPassword}
+                </div>
+                <p style={{ fontSize: 11, color: '#D97706', margin: '8px 0 0', textAlign: 'center' }}>
+                  ⚠ Trainee must change this password on first login
+                </p>
+              </div>
+
+              <button
+                onClick={() => {
+                  navigator.clipboard.writeText(tempPwModal.temporaryPassword);
+                  toast.success('Password copied to clipboard!');
+                }}
+                style={{
+                  width: '100%', padding: '12px', background: '#1E3A5F', color: '#fff',
+                  border: 'none', borderRadius: 10, fontSize: 14, fontWeight: 700,
+                  cursor: 'pointer', fontFamily: 'inherit', display: 'flex', alignItems: 'center',
+                  justifyContent: 'center', gap: 8,
+                }}
+              >
+                <i className="ti ti-copy" style={{ fontSize: 16 }} />
+                Copy Password
+              </button>
+            </div>
+
+            <div style={{ padding: '14px 24px', borderTop: '1px solid #E2E8F0', textAlign: 'center' }}>
+              <button
+                onClick={() => setTempPwModal(null)}
+                style={{ background: 'none', border: 'none', color: '#64748B', fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* View Modal */}
       {viewReg && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: 16 }} onClick={() => setViewReg(null)}>
@@ -547,7 +666,7 @@ export default function WorkshopRegistrationsAdmin() {
             </div>
             <div style={{ padding: '14px 20px', borderTop: '1px solid #E2E8F0', display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
               {viewReg.registrationStatus !== 'Approved' && (
-                <button style={{ ...S.btnPri, background: '#15803D' }} onClick={() => { handleStatusUpdate(viewReg._id, 'Approved'); setViewReg(null); }}>Approve</button>
+                <button style={{ ...S.btnPri, background: '#15803D' }} onClick={() => { handleStatusUpdate(viewReg._id, 'Approved', viewReg.fullName, viewReg.email); setViewReg(null); }}>Approve</button>
               )}
               {viewReg.registrationStatus !== 'Rejected' && (
                 <button style={{ ...S.btnPri, background: '#DC2626' }} onClick={() => { handleStatusUpdate(viewReg._id, 'Rejected'); setViewReg(null); }}>Reject</button>

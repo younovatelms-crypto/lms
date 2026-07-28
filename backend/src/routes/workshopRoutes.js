@@ -1,16 +1,13 @@
 'use strict';
 const express  = require('express');
 const mongoose = require('mongoose');
+const crypto   = require('crypto');
 const Workshop = require('../models/Workshop');
-const {
-  WorkshopPublicRegistration,
-  WorkshopAttendance,
-  WorkshopCertificate,
-} = require('../models/WorkshopModels');
+const { WorkshopPublicRegistration } = require('../models/WorkshopModels');
 const WorkshopBatch = require('../models/WorkshopBatch');
 const User     = require('../models/User');
 const { protect, authorize } = require('../middleware/auth');
-const crypto = require('crypto');
+const { sendEmail, workshopApprovedTemplate, loginCredentialsTemplate } = require('../utils/emailUtils');
 
 const router = express.Router();
 const isValidId = (id) => mongoose.Types.ObjectId.isValid(id);
@@ -344,9 +341,29 @@ router.put('/admin/registrations/:id', protect, authorize('admin'), async (req, 
         if (!existingUser.isActive) {
           await User.findByIdAndUpdate(userId, { $set: { isActive: true } });
         }
+        console.log(`✅ [DEBUG] Workshop approval: Reusing existing user ${existingUser.email} (${userId})`);
+
+        // ── Send Workshop Approved email (existing user) ──
+        try {
+          const workshopTitle = reg.workshopName || 'Workshop';
+          const loginUrl = `${process.env.FRONTEND_URL || 'http://localhost:3000'}/login`;
+          console.log(`📧 [DEBUG] Sending workshop approved email to ${reg.email}...`);
+          const emailResult = await sendEmail({
+            to: reg.email,
+            subject: `Your Registration for "${workshopTitle}" has been Approved!`,
+            html: workshopApprovedTemplate(reg.fullName, workshopTitle, loginUrl),
+          });
+          console.log(`✅ [DEBUG] Workshop approved email sent — messageId: ${emailResult.messageId}`);
+        } catch (emailErr) {
+          console.error(`❌ [DEBUG] Failed to send workshop approved email to ${reg.email}:`, emailErr.message);
+          console.error(emailErr.stack);
+          // Non-blocking — approval still succeeds
+        }
       } else {
         // Step 2: Auto-create trainee account with temporary password
         const tempPassword = crypto.randomBytes(4).toString('hex') + 'Tmp@1'; // e.g. "a1b2c3d4Tmp@1"
+        console.log(`🔑 [DEBUG] Generated temporary password for ${reg.email}: ${tempPassword}`);
+
         const newUser = await User.create({
           name:                reg.fullName,
           email:               reg.email,
@@ -358,7 +375,7 @@ router.put('/admin/registrations/:id', protect, authorize('admin'), async (req, 
         });
 
         // Step 3: VERIFY the user was actually persisted by querying it back
-        const verifiedUser = await User.findById(newUser._id).select('_id').lean();
+        const verifiedUser = await User.findById(newUser._id).select('_id isTemporaryPassword password').lean();
         if (!verifiedUser || !verifiedUser._id) {
           // Attempt to clean up the failed create
           try { await User.findByIdAndDelete(newUser._id); } catch (_) {}
@@ -367,9 +384,39 @@ router.put('/admin/registrations/:id', protect, authorize('admin'), async (req, 
             message: 'Failed to persist user account. Please try again.',
           });
         }
+        console.log(`✅ [DEBUG] User created with _id: ${verifiedUser._id}, isTemporaryPassword: ${verifiedUser.isTemporaryPassword}, password hash exists: ${!!verifiedUser.password}`);
 
         userId = verifiedUser._id;
-        // tempPassword is intentionally NOT returned — user must use forgot-password flow
+
+        // Step 3b: Verify bcrypt comparison works
+        try {
+          const UserModel = require('../models/User');
+          const pwCheckUser = await UserModel.findById(verifiedUser._id).select('+password');
+          const pwMatch = await pwCheckUser.comparePassword(tempPassword);
+          console.log(`🔐 [DEBUG] bcrypt.compare("${tempPassword}", storedHash) = ${pwMatch}`);
+          if (!pwMatch) {
+            console.error(`❌ [DEBUG] PASSWORD MISMATCH! The stored hash doesn't match the generated password!`);
+          }
+        } catch (pwErr) {
+          console.error(`❌ [DEBUG] Error verifying password:`, pwErr.message);
+        }
+
+        // ── Send Login Credentials email (new user — includes temp password) ──
+        try {
+          const workshopTitle = reg.workshopName || 'Workshop';
+          const loginUrl = `${process.env.FRONTEND_URL || 'http://localhost:3000'}/login`;
+          console.log(`📧 [DEBUG] Sending login credentials email to ${reg.email}...`);
+          const emailResult = await sendEmail({
+            to: reg.email,
+            subject: `Welcome to ${workshopTitle} — Your Login Credentials`,
+            html: loginCredentialsTemplate(reg.fullName, reg.email, tempPassword, workshopTitle, loginUrl),
+          });
+          console.log(`✅ [DEBUG] Login credentials email sent to ${reg.email} — messageId: ${emailResult.messageId}`);
+        } catch (emailErr) {
+          console.error(`❌ [DEBUG] Failed to send login credentials email to ${reg.email}:`, emailErr.message);
+          console.error(emailErr.stack);
+          // Non-blocking — approval still succeeds
+        }
       }
 
       // Step 4: Save userId into WorkshopPublicRegistration
@@ -746,10 +793,16 @@ router.post('/', protect, authorize('admin'), async (req, res) => {
       if (raw === null || raw === undefined) {
         throw Object.assign(new Error('Maximum seats must be a positive whole number.'), { statusCode: 400 });
       }
+
       const s = String(raw).trim();
-      if (!s || !/^[1-9]\d*$/.test(s)) {
+      if (!s) {
         throw Object.assign(new Error('Maximum seats must be a positive whole number.'), { statusCode: 400 });
       }
+
+      if (!/^[1-9]\d*$/.test(s)) {
+        throw Object.assign(new Error('Maximum seats must be a positive whole number.'), { statusCode: 400 });
+      }
+
       return Number(s);
     })(req.body.maxSeats);
 

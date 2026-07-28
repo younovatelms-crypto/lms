@@ -101,8 +101,10 @@ function WorkshopForm({ initial, onClose, onSave, saving }) {
       alert(seatsErr);
       return;
     }
+
     const maxSeats = Number(String(form.maxSeats).trim());
     onSave({ ...form, maxSeats, status });
+
   };
 
   return (
