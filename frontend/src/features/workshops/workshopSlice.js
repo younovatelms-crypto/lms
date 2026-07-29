@@ -240,6 +240,18 @@ export const unassignTrainerFromBatch = createAsyncThunk(
   }
 );
 
+export const deleteWorkshopBatch = createAsyncThunk(
+  'workshops/deleteBatch',
+  async (batchId, { getState, rejectWithValue }) => {
+    try {
+      await axios.delete(`${API}/api/workshops/batches/${batchId}`, authHeader(getState));
+      return batchId;
+    } catch (err) {
+      return rejectWithValue(err.response?.data?.message || 'Failed to delete batch');
+    }
+  }
+);
+
 export const fetchTrainerList = createAsyncThunk(
   'workshops/fetchTrainerList',
   async (_, { getState, rejectWithValue }) => {
@@ -411,6 +423,8 @@ const workshopSlice = createSlice({
         if (idx !== -1) s.batches[idx] = a.payload;
       })
       .addCase(unassignTrainerFromBatch.rejected,  (s, a) => { s.unassignTrainerStatus = 'failed'; s.unassignTrainerError = a.payload; })
+      // deleteWorkshopBatch
+      .addCase(deleteWorkshopBatch.fulfilled, (s, a) => { s.batches = s.batches.filter(b => b._id !== a.payload); })
       // fetchTrainerList
       .addCase(fetchTrainerList.pending,   (s) => { s.trainerListStatus = 'loading'; })
       .addCase(fetchTrainerList.fulfilled, (s, a) => { s.trainerListStatus = 'succeeded'; s.trainerList = Array.isArray(a.payload) ? a.payload : []; })
@@ -451,6 +465,7 @@ export const selectTrainerListStatus   = (s) => s.workshops.trainerListStatus;
 export const selectAssignTrainerStatus = (s) => s.workshops.assignTrainerStatus;
 export const selectAssignTrainerError  = (s) => s.workshops.assignTrainerError;
 export const selectUnassignTrainerStatus = (s) => s.workshops.unassignTrainerStatus;
+export const selectDeleteBatchStatus     = (s) => s.workshops.batchesStatus;
 
 export default workshopSlice.reducer;
 

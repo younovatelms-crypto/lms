@@ -61,11 +61,74 @@ export default function WorkshopRegistrationsAdmin() {
   const [selectedIds, setSelectedIds] = useState([]);
   const [createOpen, setCreateOpen] = useState(false);
   const [createBusy, setCreateBusy] = useState(false);
+  const [bulkBusy, setBulkBusy]     = useState(false);
 
-  const approvedSelectedCount = useMemo(
-    () => selectedIds.length,
-    [selectedIds]
-  );
+  const allIds     = registrations.map(r => r._id);
+  const allChecked = allIds.length > 0 && allIds.every(id => selectedIds.includes(id));
+  const someChecked = selectedIds.length > 0 && !allChecked;
+
+  const toggleAll = () => setSelectedIds(allChecked ? [] : allIds);
+
+  const approvedSelectedCount = useMemo(() => selectedIds.length, [selectedIds]);
+
+  // ── Export selected to CSV ────────────────────────────────────────────────
+  const handleExport = () => {
+    const rows = registrations.filter(r => selectedIds.includes(r._id));
+    if (!rows.length) { alert('Select at least one registration to export.'); return; }
+    const headers = ['Name','Email','Phone','WhatsApp','Workshop','College','Qualification','City','State','Experience','LinkedIn','GitHub','Status','Date'];
+    const csv = [
+      headers.join(','),
+      ...rows.map(r => [
+        r.fullName, r.email, r.phone, r.whatsapp,
+        r.workshopName || r.workshopId?.title || '',
+        r.college, r.qualification, r.city, r.state,
+        r.experience, r.linkedin, r.github,
+        r.registrationStatus,
+        new Date(r.registrationDate || r.createdAt).toLocaleDateString(),
+      ].map(v => `"${(v || '').toString().replace(/"/g, '""')}"`).join(','))
+    ].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const url  = URL.createObjectURL(blob);
+    const a    = document.createElement('a'); a.href = url; a.download = 'registrations.csv'; a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  // ── Bulk approve ─────────────────────────────────────────────────────────
+  const handleBulkApprove = async () => {
+    if (!selectedIds.length) return;
+    if (!window.confirm(`Approve ${selectedIds.length} registration(s)?`)) return;
+    setBulkBusy(true);
+    for (const id of selectedIds) {
+      const reg = registrations.find(r => r._id === id);
+      await dispatch(updateWorkshopRegistration({ id, registrationStatus: 'Approved' }));
+      // show temp password modal for first approved if returned
+    }
+    setBulkBusy(false);
+    setSelectedIds([]);
+    load(page);
+  };
+
+  // ── Bulk reject ──────────────────────────────────────────────────────────
+  const handleBulkReject = async () => {
+    if (!selectedIds.length) return;
+    if (!window.confirm(`Reject ${selectedIds.length} registration(s)?`)) return;
+    setBulkBusy(true);
+    for (const id of selectedIds) await dispatch(updateWorkshopRegistration({ id, registrationStatus: 'Rejected' }));
+    setBulkBusy(false);
+    setSelectedIds([]);
+    load(page);
+  };
+
+  // ── Bulk delete ──────────────────────────────────────────────────────────
+  const handleBulkDelete = async () => {
+    if (!selectedIds.length) return;
+    if (!window.confirm(`Permanently delete ${selectedIds.length} registration(s)? This cannot be undone.`)) return;
+    setBulkBusy(true);
+    for (const id of selectedIds) await dispatch(deleteWorkshopRegistration(id));
+    setBulkBusy(false);
+    setSelectedIds([]);
+    load(page);
+  };
 
 
   const load = (p = page) => {
@@ -328,6 +391,22 @@ const handleDelete = async (id, name) => {
           <div style={{ fontSize: 13, color: '#0F172A', fontWeight: 800 }}>
             Selected: {approvedSelectedCount}
           </div>
+          {selectedIds.length > 0 && (
+            <>
+              <button style={{ ...S.btnPri, background: '#15803D', opacity: bulkBusy ? 0.6 : 1 }} disabled={bulkBusy} onClick={handleBulkApprove}>
+                <i className="ti ti-check" style={{ fontSize: 13, marginRight: 4 }} /> Approve ({selectedIds.length})
+              </button>
+              <button style={{ ...S.btnPri, background: '#DC2626', opacity: bulkBusy ? 0.6 : 1 }} disabled={bulkBusy} onClick={handleBulkReject}>
+                <i className="ti ti-x" style={{ fontSize: 13, marginRight: 4 }} /> Reject ({selectedIds.length})
+              </button>
+              <button style={{ ...S.btnPri, background: '#7C3AED', opacity: bulkBusy ? 0.6 : 1 }} disabled={bulkBusy} onClick={handleExport}>
+                <i className="ti ti-download" style={{ fontSize: 13, marginRight: 4 }} /> Export
+              </button>
+              <button style={{ ...S.btnPri, background: '#EF4444', opacity: bulkBusy ? 0.6 : 1 }} disabled={bulkBusy} onClick={handleBulkDelete}>
+                <i className="ti ti-trash" style={{ fontSize: 13, marginRight: 4 }} /> Delete ({selectedIds.length})
+              </button>
+            </>
+          )}
           <button
             style={{ ...S.btnPri, background: '#1E3A5F', opacity: approvedSelectedCount ? 1 : 0.5 }}
             disabled={!approvedSelectedCount}
@@ -363,8 +442,19 @@ const handleDelete = async (id, name) => {
             <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 900 }}>
               <thead>
                 <tr>
-                {['Select','Student','Email','Phone','Workshop','College','Qualification','Date','Status','Actions'].map(h => (
-                    <th key={h} style={S.th}>{h}</th>
+                {['Select All','Student','Email','Phone','Workshop','College','Qualification','Date','Status','Actions'].map(h => (
+                    <th key={h} style={h === 'Select All' ? { ...S.th, width: 40 } : S.th}>
+                      {h === 'Select All' ? (
+                        <input
+                          type="checkbox"
+                          checked={allChecked}
+                          ref={el => { if (el) el.indeterminate = someChecked; }}
+                          onChange={toggleAll}
+                          title={allChecked ? 'Deselect All' : 'Select All'}
+                          style={{ cursor: 'pointer' }}
+                        />
+                      ) : h}
+                    </th>
                   ))}
 
                 </tr>
@@ -380,7 +470,6 @@ const handleDelete = async (id, name) => {
                       <input
                         type="checkbox"
                         checked={selectedIds.includes(r._id)}
-                        disabled={r.registrationStatus !== 'Approved'}
                         onChange={(e) => {
                           setSelectedIds(prev => {
                             const next = new Set(prev);
@@ -390,6 +479,7 @@ const handleDelete = async (id, name) => {
                           });
                         }}
                         aria-label={`Select ${r.fullName}`}
+                        style={{ cursor: 'pointer' }}
                       />
                     </td>
                     <td style={S.td}><span style={{ fontWeight: 700, color: '#0F172A' }}>{r.fullName}</span></td>
