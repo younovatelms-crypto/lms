@@ -17,20 +17,24 @@ const workshopAttendanceSchema = new mongoose.Schema({
   // sessionId scopes the record to a specific Workshop Session (Session model).
   // workshopBatchId is denormalised for batch-level queries.
   // workshopId is kept for legacy compatibility with older records.
-  sessionId:        { type: mongoose.Schema.Types.ObjectId, ref: 'Session' },
+  sessionId:        { type: mongoose.Schema.Types.ObjectId, ref: 'Session', required: true },
   workshopBatchId:  { type: mongoose.Schema.Types.ObjectId, ref: 'WorkshopBatch' },
   workshopId:       { type: mongoose.Schema.Types.ObjectId, ref: 'Workshop' },
-studentId:        { type: mongoose.Schema.Types.ObjectId, required: true, ref: 'User' },
+  studentId:        { type: mongoose.Schema.Types.ObjectId, required: true, ref: 'User' },
   joinTime:         { type: Date },
   leaveTime:        { type: Date },
   attendanceStatus: { type: String, enum: ['Present', 'Absent', 'Late', 'Partial'], default: 'Absent' },
   duration:         { type: Number, default: 0 },   // minutes attended
   attendancePct:    { type: Number, default: 0 },
   markedBy:         { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  reconnectCount:   { type: Number, default: 0 },
+  device:           { type: String, default: '' },
+  browser:          { type: String, default: '' },
+  ipAddress:        { type: String, default: '' },
 }, { timestamps: true });
 
-// Unique per session + participant (session-scoped attendance)
-workshopAttendanceSchema.index({ sessionId: 1, studentId: 1 }, { unique: true, sparse: true });
+// Unique per session + participant (session-scoped attendance) - CRITICAL: use sessionId+studentId
+workshopAttendanceSchema.index({ sessionId: 1, studentId: 1 }, { unique: true });
 workshopAttendanceSchema.index({ workshopBatchId: 1, studentId: 1 });
 workshopAttendanceSchema.index({ workshopId: 1, studentId: 1 });
 
@@ -52,7 +56,10 @@ const workshopFeedbackSchema = new mongoose.Schema({
   workshopId:    { type: mongoose.Schema.Types.ObjectId, ref: 'Workshop', required: true },
   studentId:     { type: mongoose.Schema.Types.ObjectId, ref: 'User',     required: true },
   rating:        { type: Number, min: 1, max: 5, required: true },
-  trainerRating: { type: Number, min: 1, max: 5 },
+  trainerRating: { type: Number, min: 1, max: 5, default: 0 },
+  contentRating: { type: Number, min: 1, max: 5, default: 0 },
+  audioRating:   { type: Number, min: 1, max: 5, default: 0 },
+  videoRating:   { type: Number, min: 1, max: 5, default: 0 },
   comment:       { type: String, default: '' },
   suggestions:   { type: String, default: '' },
 }, { timestamps: true });

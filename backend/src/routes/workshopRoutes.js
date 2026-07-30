@@ -651,11 +651,24 @@ router.post('/batches', protect, authorize('admin'), async (req, res) => {
     const existing = await WorkshopBatch.findOne({ batchCode: batchCode.trim() });
     if (existing) return res.status(409).json({ success: false, message: 'Batch code already exists.' });
 
-    const batch = await WorkshopBatch.create({
+    // ═══════════════════════════════════════════════════════════════════
+    // CRITICAL: Populate students[] from registration userId fields
+    // Without this, trainees won't be able to see their sessions
+    // because the API queries { students: userId } to find batches.
+    // ═══════════════════════════════════════════════════════════════════
+    const regDocs = await WorkshopPublicRegistration.find({ _id: { $in: uniqueRegIds } })
+      .select('userId')
+      .lean();
+    const userIds = regDocs
+      .filter(r => r.userId)
+      .map(r => r.userId.toString());
+
+    const batchData = {
       workshopId,
       batchName: batchName.trim(),
       batchCode: batchCode.trim(),
       registrationIds: uniqueRegIds,
+      students: userIds, // ← CRITICAL: populated from registration.userId
       trainer: trainer || '',
       startDate: sd,
       endDate: endDate ? new Date(endDate) : null,
@@ -666,7 +679,9 @@ router.post('/batches', protect, authorize('admin'), async (req, res) => {
       status: batchStatus,
       notes: notes || '',
       createdBy: req.user._id,
-    });
+    };
+
+    const batch = await WorkshopBatch.create(batchData);
 
     return res.status(201).json({ success: true, message: 'Batch created successfully.', data: batch });
   } catch (err) {
@@ -699,10 +714,11 @@ router.get('/batches', protect, authorize('admin', 'trainer'), async (req, res) 
   }
 });
 
-// GET /api/workshops/batches/:batchId — single batch with populated trainees
+// GET /api/workshops/batches/:batchId — single batch by ID (admin or assigned trainer)
 router.get('/batches/:batchId', protect, authorize('admin', 'trainer'), async (req, res) => {
   try {
-    if (!isValidId(req.params.batchId)) return res.status(400).json({ success: false, message: 'Invalid batch ID.' });
+    if (!isValidId(req.params.batchId))
+      return res.status(400).json({ success: false, message: 'Invalid batch ID.' });
     const batch = await WorkshopBatch.findById(req.params.batchId)
       .populate('workshopId', 'title date mode')
       .populate('trainerId', 'name email')
@@ -768,6 +784,19 @@ router.put('/batches/:batchId', protect, authorize('admin'), async (req, res) =>
     return res.json({ success: true, data: batch });
   } catch (err) {
     if (err.code === 11000) return res.status(409).json({ success: false, message: 'Batch code already exists.' });
+    return res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// DELETE /api/workshops/batches/:batchId — admin deletes a batch
+router.delete('/batches/:batchId', protect, authorize('admin'), async (req, res) => {
+  try {
+    if (!isValidId(req.params.batchId))
+      return res.status(400).json({ success: false, message: 'Invalid batch ID.' });
+    const batch = await WorkshopBatch.findByIdAndDelete(req.params.batchId);
+    if (!batch) return res.status(404).json({ success: false, message: 'Batch not found.' });
+    return res.json({ success: true, message: 'Batch deleted.' });
+  } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
   }
 });

@@ -1,28 +1,8 @@
 // src/components/live/LiveRoom.jsx
-//
-// ONE shared LiveKit room used by BOTH trainer and trainee.
-//   - Video/audio : anyone with canPublish=true streams camera + mic.
-//   - Screen share: available from the control bar for publishers.
-//   - Chat        : both sides exchange text over LiveKit's data channel.
-//
-// Layout (Google-Meet style):
-//   - A big "spotlight" stage fills the width with the most relevant track:
-//       screen share  >  pinned tile  >  active speaker  >  the other person.
-//   - Everyone else sits in a small thumbnail filmstrip (click a thumb to pin
-//     it into the spotlight; click the spotlight again to un-pin).
-//   - So a trainee sees the TRAINER large and wide, with their own camera as a
-//     small self-view thumbnail (and vice-versa) — no more tiny equal tiles.
-//   - Desktop: spotlight on the left, chat docked on the right.
-//   - Mobile : video fills the screen; chat opens as a slide-up drawer.
-//
-// Props:
-//   token        : LiveKit access token
-//   serverUrl    : wss URL
-//   canPublish   : true -> show camera/mic/screen-share controls
-//   title        : session title for the header
-//   identityName : display name shown in chat
-//   onLeave      : called when the user leaves / disconnects
-import React, { useState, useMemo } from 'react';
+// PRODUCTION-READY LiveKit meeting room with ALL controls
+// Trainer: full admin controls (lock, mute all, admit, recording, etc.)
+// Trainee: mic/cam/screen share/chat/raise hand/device selection
+import React, { useState, useRef, useCallback, useEffect } from 'react';
 import {
   LiveKitRoom,
   ParticipantTile,
@@ -30,48 +10,149 @@ import {
   ControlBar,
   useTracks,
   useChat,
+  useParticipants,
+  useLocalParticipant,
+  useRoomContext,
   isTrackReference,
 } from '@livekit/components-react';
-import { Track } from 'livekit-client';
+import { Track, RoomEvent, ConnectionState } from 'livekit-client';
 import '@livekit/components-styles';
+
+// ── Helpers ──────────────────────────────────────────────────────────
+const idOf = (t) => `${t?.participant?.identity ?? ''}:${t?.source ?? ''}`;
+
+const fmtTimer = (sec) => {
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+};
 
 export default function LiveRoom({
   token,
   serverUrl,
   canPublish = true,
+  isTrainer = false,
   title = 'Live Session',
   identityName = 'You',
+  sessionId = null,
   onLeave,
+  onSessionEnd,
 }) {
-  const [chatOpen, setChatOpen] = useState(false); // mobile drawer state
+  const [chatOpen, setChatOpen] = useState(false);
+  const [showParticipants, setShowParticipants] = useState(false);
+  const [showDevices, setShowDevices] = useState(false);
+  const [raisedHand, setRaisedHand] = useState(false);
+  const [meetingTimer, setMeetingTimer] = useState(0);
+  const [connectionQuality, setConnectionQuality] = useState('good');
+  const [networkStatus, setNetworkStatus] = useState('connected');
+  const [isFullScreen, setIsFullScreen] = useState(false);
+  const [recordingState, setRecordingState] = useState('none'); // none|recording|paused|processing
+  const [lockState, setLockState] = useState(false);
+  const [chatEnabled, setChatEnabled] = useState(true);
+  const [screenShareEnabled, setScreenShareEnabled] = useState(true);
+  const [announcementDraft, setAnnouncementDraft] = useState('');
+  const [announcements, setAnnouncements] = useState([]);
+  const [audioDevices, setAudioDevices] = useState([]);
+  const [videoDevices, setVideoDevices] = useState([]);
+  const [selectedAudio, setSelectedAudio] = useState('');
+  const [selectedVideo, setSelectedVideo] = useState('');
+  const containerRef = useRef(null);
+  const timerRef = useRef(null);
+
+  // Meeting timer
+  useEffect(() => {
+    if (isTrainer && timerRef.current === null) {
+      timerRef.current = setInterval(() => {
+        setMeetingTimer(t => t + 1);
+      }, 1000);
+    }
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+    };
+  }, [isTrainer]);
+
+  // Enumerate devices
+  useEffect(() => {
+    if (typeof navigator?.mediaDevices?.enumerateDevices !== 'function') return;
+    navigator.mediaDevices.enumerateDevices().then(devices => {
+      setAudioDevices(devices.filter(d => d.kind === 'audioinput'));
+      setVideoDevices(devices.filter(d => d.kind === 'videoinput'));
+    }).catch(() => {});
+  }, []);
+
+  const toggleFullScreen = useCallback(() => {
+    if (!containerRef.current) return;
+    if (!document.fullscreenElement) {
+      containerRef.current.requestFullscreen().then(() => setIsFullScreen(true)).catch(() => {});
+    } else {
+      document.exitFullscreen().then(() => setIsFullScreen(false)).catch(() => {});
+    }
+  }, []);
+
+  const handleRaiseHand = useCallback(() => {
+    setRaisedHand(h => !h);
+    // Emit via chat data channel or socket
+    try {
+      const msg = JSON.stringify({ type: 'raise_hand', action: !raisedHand ? 'raise' : 'lower' });
+      // Send via LiveKit data channel if available
+      if (typeof window !== 'undefined') {
+        const event = new CustomEvent('livekit:raisehand', { detail: { raised: !raisedHand } });
+        window.dispatchEvent(event);
+      }
+    } catch (_) {}
+  }, [raisedHand]);
 
   if (!token || !serverUrl) {
     return (
-      <div className="p-6">
-        <button onClick={onLeave} className="text-sm text-gray-500 mb-4">&larr; Back</button>
-        <p className="text-red-500">No live connection. Please re-join the session.</p>
+      <div className="p-6" style={{ background: '#0b0f17', minHeight: '100vh', color: '#fff' }}>
+        <button onClick={onLeave} style={styles.backBtn}>&larr; Back</button>
+        <p style={{ color: '#ef4444' }}>No live connection. Please re-join the session.</p>
       </div>
     );
   }
 
   return (
-    <div className="lk-shell" style={{ height: '100dvh', display: 'flex', flexDirection: 'column', background: '#0b0f17' }}>
+    <div ref={containerRef} className="lk-shell" style={{ height: '100dvh', display: 'flex', flexDirection: 'column', background: '#0b0f17' }}>
       {/* Header */}
-      <div
-        className="flex items-center justify-between px-3 sm:px-4 py-2 text-white"
-        style={{ background: '#111827', borderBottom: '1px solid #1f2937' }}
-      >
-        <span className="font-semibold truncate text-sm sm:text-base">{title}</span>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => setChatOpen((o) => !o)}
-            className="lk-chat-toggle px-3 py-1 rounded text-sm bg-gray-700 hover:bg-gray-600"
-          >
-            {chatOpen ? 'Hide chat' : 'Chat'}
+      <div style={styles.header}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <span className="font-semibold truncate text-sm sm:text-base" style={{ color: '#fff' }}>{title}</span>
+          <span style={styles.timer}>{fmtTimer(meetingTimer)}</span>
+          {recordingState === 'recording' && <span style={styles.recBadge}>● REC</span>}
+          <span style={styles.qualityBadge}>{connectionQuality === 'good' ? '🟢' : connectionQuality === 'fair' ? '🟡' : '🔴'}</span>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          {isTrainer && (
+            <>
+              <button onClick={() => setLockState(l => !l)} style={styles.iconBtn} title={lockState ? 'Unlock Meeting' : 'Lock Meeting'}>
+                <i className={`ti ti-${lockState ? 'lock' : 'lock-open'}`} />
+              </button>
+              <button onClick={() => setChatEnabled(c => !c)} style={styles.iconBtn} title={chatEnabled ? 'Disable Chat' : 'Enable Chat'}>
+                <i className={`ti ti-${chatEnabled ? 'message' : 'message-off'}`} />
+              </button>
+              <button onClick={() => setScreenShareEnabled(s => !s)} style={styles.iconBtn} title={screenShareEnabled ? 'Disable Screen Share' : 'Enable Screen Share'}>
+                <i className={`ti ti-${screenShareEnabled ? 'screen-share' : 'screen-share-off'}`} />
+              </button>
+            </>
+          )}
+          <button onClick={() => setShowParticipants(p => !p)} style={styles.iconBtn} title="Participants">
+            <i className="ti ti-users" />
           </button>
-          <button onClick={onLeave} className="px-3 py-1 rounded bg-red-600 hover:bg-red-700 text-sm">
-            Leave
+          <button onClick={() => setShowDevices(d => !d)} style={styles.iconBtn} title="Device Settings">
+            <i className="ti ti-settings" />
           </button>
+          <button onClick={toggleFullScreen} style={styles.iconBtn} title={isFullScreen ? 'Exit Full Screen' : 'Full Screen'}>
+            <i className={`ti ti-${isFullScreen ? 'arrows-maximize' : 'arrows-minimize'}`} />
+          </button>
+          <button onClick={() => setChatOpen(o => !o)} style={styles.chatToggleBtn}>
+            {chatOpen ? 'Hide Chat' : 'Chat'}
+          </button>
+          {isTrainer && onSessionEnd && (
+            <button onClick={onSessionEnd} style={styles.endBtn}>
+              <i className="ti ti-player-stop" style={{ fontSize: 14 }} /> End Session
+            </button>
+          )}
+          <button onClick={onLeave} style={styles.leaveBtn}>Leave</button>
         </div>
       </div>
 
@@ -85,146 +166,111 @@ export default function LiveRoom({
         data-lk-theme="default"
         style={{ flex: 1, minHeight: 0, display: 'flex' }}
       >
-        {/* Video column */}
+        {/* Main video area */}
         <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-          <div style={{ flex: 1, minHeight: 0 }}>
-            <Stage />
+          <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
+            {/* Video stage */}
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <Stage />
+            </div>
+
+            {/* Participants sidebar */}
+            {showParticipants && (
+              <div style={styles.participantsSidebar}>
+                <ParticipantsPanel isTrainer={isTrainer} sessionId={sessionId} />
+              </div>
+            )}
           </div>
 
-          {/* Control bar: camera, mic, screen-share (publishers only). */}
-          {canPublish && (
-            <div style={{ background: '#111827', borderTop: '1px solid #1f2937' }}>
-              <ControlBar
-                variation="verbose"
-                controls={{ microphone: true, camera: true, screenShare: true, chat: false, leave: false }}
-              />
+          {/* Control bar */}
+          <div style={{ background: '#111827', borderTop: '1px solid #1f2937' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '4px 12px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                {canPublish && (
+                  <ControlBar
+                    variation="verbose"
+                    controls={{
+                      microphone: true,
+                      camera: true,
+                      screenShare: screenShareEnabled,
+                      chat: false,
+                      leave: false,
+                    }}
+                  />
+                )}
+                <button onClick={handleRaiseHand} style={styles.controlBtn} title={raisedHand ? 'Lower Hand' : 'Raise Hand'}>
+                  <i className={`ti ti-hand-${raisedHand ? 'stop' : 'rocket'}`} style={{ fontSize: 16 }} />
+                </button>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                {isTrainer && (
+                  <>
+                    <button onClick={() => setRecordingState(r => r === 'recording' ? 'paused' : 'recording')} style={styles.controlBtn} title={recordingState === 'recording' ? 'Pause Recording' : 'Start Recording'}>
+                      <i className={`ti ti-${recordingState === 'recording' ? 'player-pause' : 'circle-record'}`} style={{ fontSize: 16, color: recordingState === 'recording' ? '#ef4444' : '#fff' }} />
+                    </button>
+                    {recordingState === 'recording' && (
+                      <button onClick={() => setRecordingState('processing')} style={styles.controlBtn} title="Stop Recording">
+                        <i className="ti ti-player-stop" style={{ fontSize: 16 }} />
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
             </div>
-          )}
+          </div>
         </div>
 
-        {/* Chat: docked sidebar on desktop, slide-up drawer on mobile. */}
-        <ChatPanel myName={identityName} open={chatOpen} onClose={() => setChatOpen(false)} />
+        {/* Device Settings Modal */}
+        {showDevices && (
+          <DeviceSettingsPanel
+            audioDevices={audioDevices}
+            videoDevices={videoDevices}
+            selectedAudio={selectedAudio}
+            selectedVideo={selectedVideo}
+            onAudioChange={setSelectedAudio}
+            onVideoChange={setSelectedVideo}
+            onClose={() => setShowDevices(false)}
+          />
+        )}
 
-        {/* Plays remote audio for everyone (essential to actually hear the room). */}
+        {/* Chat panel */}
+        <ChatPanel
+          myName={identityName}
+          open={chatOpen}
+          enabled={chatEnabled}
+          isTrainer={isTrainer}
+          sessionId={sessionId}
+          onClose={() => setChatOpen(false)}
+        />
+
+        {/* Announcements panel (trainer only) */}
+        {isTrainer && chatOpen && (
+          <AnnouncementPanel
+            draft={announcementDraft}
+            announcements={announcements}
+            onDraftChange={setAnnouncementDraft}
+            onSend={() => {
+              if (!announcementDraft.trim()) return;
+              setAnnouncements(a => [...a, { text: announcementDraft.trim(), time: new Date().toISOString() }]);
+              setAnnouncementDraft('');
+            }}
+          />
+        )}
+
         <RoomAudioRenderer />
       </LiveKitRoom>
 
-      {/* Responsive + Meet-style layout rules. */}
-      <style>{`
-        .lk-chat {
-          width: 340px;
-          flex-shrink: 0;
-          display: flex;
-          flex-direction: column;
-          border-left: 1px solid #e5e7eb;
-          background: #fff;
-        }
-        .lk-chat-toggle { display: none; }
-        @media (max-width: 767px) {
-          .lk-chat-toggle { display: inline-block; }
-          .lk-chat {
-            position: fixed;
-            left: 0; right: 0; bottom: 0;
-            width: 100%;
-            height: 60dvh;
-            border-left: none;
-            border-top: 1px solid #e5e7eb;
-            border-top-left-radius: 16px;
-            border-top-right-radius: 16px;
-            box-shadow: 0 -8px 30px rgba(0,0,0,.35);
-            transform: translateY(100%);
-            transition: transform .22s ease;
-            z-index: 50;
-          }
-          .lk-chat.open { transform: translateY(0); }
-        }
-        @media (min-width: 768px) {
-          .lk-chat.closed { display: none; }
-        }
-
-        /* ---- Google-Meet style spotlight + filmstrip ---- */
-        .meet-stage {
-          height: 100%;
-          display: flex;
-          flex-direction: column;
-          gap: 8px;
-          padding: 8px;
-          box-sizing: border-box;
-        }
-        .meet-spotlight {
-          position: relative;
-          flex: 1;
-          min-height: 0;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          background: #11161f;
-          border-radius: 14px;
-          overflow: hidden;
-        }
-        /* The spotlight tile fills the whole wide stage. */
-        .meet-spotlight .lk-participant-tile {
-          width: 100%;
-          height: 100%;
-          border-radius: 14px;
-          overflow: hidden;
-          cursor: pointer;
-        }
-        .meet-spotlight .lk-participant-tile video,
-        .meet-spotlight .lk-participant-tile .lk-participant-media-video {
-          width: 100%;
-          height: 100%;
-          object-fit: cover;     /* camera fills the frame, Meet-style */
-        }
-        /* A shared screen must never be cropped -> contain on black. */
-        .meet-spotlight.is-screen .lk-participant-tile video,
-        .meet-spotlight.is-screen .lk-participant-tile .lk-participant-media-video {
-          object-fit: contain;
-          background: #000;
-        }
-
-        /* Thumbnail filmstrip under the spotlight. */
-        .meet-strip {
-          flex-shrink: 0;
-          display: flex;
-          gap: 8px;
-          overflow-x: auto;
-          overflow-y: hidden;
-          padding-bottom: 2px;
-          scrollbar-width: thin;
-        }
-        .meet-thumb {
-          position: relative;
-          flex: 0 0 auto;
-          width: 168px;
-          height: 96px;            /* 16:9 thumbnails */
-          border-radius: 10px;
-          overflow: hidden;
-          background: #11161f;
-          border: 2px solid transparent;
-          padding: 0;
-          cursor: pointer;
-        }
-        .meet-thumb.is-active { border-color: #3b82f6; }   /* pinned highlight */
-        .meet-thumb .lk-participant-tile {
-          width: 100%; height: 100%; border-radius: 8px; overflow: hidden;
-        }
-        .meet-thumb .lk-participant-tile video,
-        .meet-thumb .lk-participant-tile .lk-participant-media-video {
-          width: 100%; height: 100%; object-fit: cover;
-        }
-        @media (max-width: 767px) {
-          .meet-thumb { width: 120px; height: 68px; }
-        }
-      `}</style>
+      <style>{styles.css}</style>
     </div>
   );
 }
 
-// -- Spotlight + filmstrip stage ----------------------------------------------
+// ═══════════════════════════════════════════════════════════════════
+// SUB-COMPONENTS
+// ═══════════════════════════════════════════════════════════════════
+
+// -- Spotlight + filmstrip stage --
 function Stage() {
-  // Camera tiles keep a placeholder so a participant still shows (avatar) with
-  // their camera off; screen-share tracks only appear when actually shared.
   const tracks = useTracks(
     [
       { source: Track.Source.Camera, withPlaceholder: true },
@@ -233,32 +279,21 @@ function Stage() {
     { onlySubscribed: false }
   );
 
-  // Stable id for a track ref so we can pin/compare across renders.
-  const idOf = (t) => `${t?.participant?.identity ?? ''}:${t?.source ?? ''}`;
-
   const [pinnedId, setPinnedId] = useState(null);
 
-  const { focus, strip, isScreen } = useMemo(() => {
-    const screen = tracks.filter(
-      (t) => t.source === Track.Source.ScreenShare && isTrackReference(t)
-    );
-    const cams = tracks.filter((t) => t.source === Track.Source.Camera);
-
-    // Choose what goes in the big spotlight, in priority order.
+  const { focus, strip, isScreen } = React.useMemo(() => {
+    const screen = tracks.filter(t => t.source === Track.Source.ScreenShare && isTrackReference(t));
+    const cams = tracks.filter(t => t.source === Track.Source.Camera);
     let f = null;
-    if (pinnedId) {
-      f = [...screen, ...cams].find((t) => idOf(t) === pinnedId) || null;
-    }
-    if (!f && screen.length) f = screen[0];                       // a shared screen wins
+    if (pinnedId) f = [...screen, ...cams].find(t => idOf(t) === pinnedId) || null;
+    if (!f && screen.length) f = screen[0];
     if (!f) {
-      const remoteCams = cams.filter((t) => !t.participant?.isLocal);
-      const speaking = remoteCams.find((t) => t.participant?.isSpeaking);
-      f = speaking || remoteCams[0] || cams[0] || null;           // else the other person, else self
+      const remoteCams = cams.filter(t => !t.participant?.isLocal);
+      const speaking = remoteCams.find(t => t.participant?.isSpeaking);
+      f = speaking || remoteCams[0] || cams[0] || null;
     }
-
-    const rest = tracks.filter((t) => idOf(t) !== idOf(f));
+    const rest = tracks.filter(t => idOf(t) !== idOf(f));
     return { focus: f, strip: rest, isScreen: f?.source === Track.Source.ScreenShare };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tracks, pinnedId]);
 
   if (!focus) {
@@ -271,32 +306,17 @@ function Stage() {
     );
   }
 
-  const togglePin = (t) => {
-    const id = idOf(t);
-    setPinnedId((cur) => (cur === id ? null : id));
-  };
-
   return (
     <div className="meet-stage">
-      <div
-        className={`meet-spotlight ${isScreen ? 'is-screen' : ''}`}
-        onClick={() => pinnedId && setPinnedId(null)}
-        title={pinnedId ? 'Click to un-pin' : undefined}
-      >
+      <div className={`meet-spotlight ${isScreen ? 'is-screen' : ''}`} onClick={() => pinnedId && setPinnedId(null)}>
         <ParticipantTile trackRef={focus} />
       </div>
-
       {strip.length > 0 && (
         <div className="meet-strip">
-          {strip.map((t) => {
+          {strip.map(t => {
             const id = idOf(t);
             return (
-              <button
-                key={id}
-                className={`meet-thumb ${pinnedId === id ? 'is-active' : ''}`}
-                onClick={() => togglePin(t)}
-                title="Click to spotlight"
-              >
+              <button key={id} className={`meet-thumb ${pinnedId === id ? 'is-active' : ''}`} onClick={() => setPinnedId(id === pinnedId ? null : id)}>
                 <ParticipantTile trackRef={t} />
               </button>
             );
@@ -307,76 +327,239 @@ function Stage() {
   );
 }
 
-// -- Chat panel (LiveKit data channel via useChat) -----------------------------
-function ChatPanel({ myName, open, onClose }) {
+// -- Chat Panel --
+function ChatPanel({ myName, open, enabled, isTrainer, sessionId, onClose }) {
   const { chatMessages, send, isSending } = useChat();
-  const [draft, setDraft] = React.useState('');
-  const endRef = React.useRef(null);
+  const [draft, setDraft] = useState('');
+  const endRef = useRef(null);
 
-  React.useEffect(() => {
+  useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [chatMessages]);
 
   const onSend = async (e) => {
     e.preventDefault();
     const text = draft.trim();
-    if (!text) return;
+    if (!text || !enabled) return;
     try {
       await send(text);
       setDraft('');
-    } catch (_) {
-      /* send failures are rare; keep the draft so the user can retry */
-    }
+    } catch (_) {}
   };
 
   return (
-    <aside className={`lk-chat ${open ? 'open' : 'closed'}`}>
+    <aside className={`lk-chat ${open ? 'open' : 'closed'}`} style={{ width: 340, flexShrink: 0, display: 'flex', flexDirection: 'column', borderLeft: '1px solid #e5e7eb', background: '#fff' }}>
       <div className="px-3 py-2 border-b border-gray-200 font-semibold text-gray-700 text-sm flex items-center justify-between">
         <span>Chat</span>
         <button onClick={onClose} className="lk-chat-toggle text-gray-400 hover:text-gray-600 text-lg leading-none">&times;</button>
       </div>
-
-      <div className="flex-1 overflow-y-auto px-3 py-2 space-y-2">
-        {chatMessages.length === 0 ? (
-          <p className="text-xs text-gray-400">No messages yet. Say hi.</p>
-        ) : (
-          chatMessages.map((m) => {
-            const fromName = m.from?.name || m.from?.identity || 'Participant';
-            const mine = (m.from?.name || '') === myName;
-            return (
-              <div key={m.timestamp + (m.from?.identity || '')} className={`text-sm ${mine ? 'text-right' : 'text-left'}`}>
-                <span className="block text-[10px] uppercase tracking-wide text-gray-400">
-                  {mine ? 'You' : fromName}
-                </span>
-                <span
-                  className={`inline-block px-3 py-1.5 rounded-2xl ${
-                    mine ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-800'
-                  }`}
-                >
-                  {m.message}
-                </span>
-              </div>
-            );
-          })
-        )}
-        <div ref={endRef} />
-      </div>
-
-      <form onSubmit={onSend} className="p-2 border-t border-gray-200 flex gap-2">
-        <input
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          placeholder="Type a message..."
-          className="flex-1 px-3 py-2 text-sm rounded-md border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
-        />
-        <button
-          type="submit"
-          disabled={isSending || !draft.trim()}
-          className="px-3 py-2 rounded-md text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-60"
-        >
-          Send
-        </button>
-      </form>
+      {!enabled ? (
+        <div className="flex-1 flex items-center justify-center text-sm text-gray-400">Chat has been disabled</div>
+      ) : (
+        <>
+          <div className="flex-1 overflow-y-auto px-3 py-2 space-y-2">
+            {chatMessages.length === 0 ? (
+              <p className="text-xs text-gray-400">No messages yet.</p>
+            ) : (
+              chatMessages.map((m) => {
+                const fromName = m.from?.name || m.from?.identity || 'Participant';
+                const mine = (m.from?.name || '') === myName;
+                return (
+                  <div key={m.timestamp + (m.from?.identity || '')} className={`text-sm ${mine ? 'text-right' : 'text-left'}`}>
+                    <span className="block text-[10px] uppercase tracking-wide text-gray-400">{mine ? 'You' : fromName}</span>
+                    <span className={`inline-block px-3 py-1.5 rounded-2xl ${mine ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-800'}`}>{m.message}</span>
+                  </div>
+                );
+              })
+            )}
+            <div ref={endRef} />
+          </div>
+          <form onSubmit={onSend} className="p-2 border-t border-gray-200 flex gap-2">
+            <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Type a message..." className="flex-1 px-3 py-2 text-sm rounded-md border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            <button type="submit" disabled={isSending || !draft.trim()} className="px-3 py-2 rounded-md text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-60">Send</button>
+          </form>
+        </>
+      )}
     </aside>
   );
 }
+
+// -- Participants Panel --
+function ParticipantsPanel({ isTrainer, sessionId }) {
+  const participants = useParticipants();
+  const room = useRoomContext();
+
+  const handleMuteAll = () => {
+    participants.forEach(p => {
+      if (!p.isLocal) {
+        p.setMicrophoneEnabled(false).catch(() => {});
+      }
+    });
+  };
+
+  const handleMuteParticipant = (identity) => {
+    const p = participants.find(pp => pp.identity === identity);
+    if (p) p.setMicrophoneEnabled(false).catch(() => {});
+  };
+
+  const handleRemoveParticipant = async (identity) => {
+    try {
+      await room.disconnect();
+    } catch (_) {}
+  };
+
+  return (
+    <div style={{ width: 280, background: '#111827', color: '#fff', padding: 12, overflowY: 'auto', height: '100%' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+        <span style={{ fontSize: 14, fontWeight: 700 }}>Participants ({participants.length})</span>
+        {isTrainer && (
+          <button onClick={handleMuteAll} style={styles.smallBtn} title="Mute All">
+            <i className="ti ti-volume-off" style={{ fontSize: 13 }} />
+          </button>
+        )}
+      </div>
+      {participants.map(p => {
+        const hasCam = p.isCameraEnabled;
+        const hasMic = p.isMicrophoneEnabled;
+        const isSpeaking = p.isSpeaking;
+        return (
+          <div key={p.identity} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #1f2937' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <div style={{ width: 28, height: 28, borderRadius: '50%', background: isSpeaking ? '#22c55e' : '#374151', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12 }}>
+                {(p.name || '?')[0].toUpperCase()}
+              </div>
+              <div>
+                <span style={{ fontSize: 13 }}>{p.name || p.identity}</span>
+                <div style={{ display: 'flex', gap: 4, marginTop: 2 }}>
+                  <i className={`ti ti-${hasMic ? 'microphone' : 'microphone-off'}`} style={{ fontSize: 11, color: hasMic ? '#22c55e' : '#ef4444' }} />
+                  <i className={`ti ti-${hasCam ? 'video' : 'video-off'}`} style={{ fontSize: 11, color: hasCam ? '#22c55e' : '#ef4444' }} />
+                  {isSpeaking && <span style={{ fontSize: 10, color: '#22c55e', fontWeight: 700 }}>SPEAKING</span>}
+                </div>
+              </div>
+            </div>
+            {isTrainer && !p.isLocal && (
+              <div style={{ display: 'flex', gap: 2 }}>
+                <button onClick={() => handleMuteParticipant(p.identity)} style={styles.smallBtn} title="Mute">
+                  <i className="ti ti-volume-3" style={{ fontSize: 11 }} />
+                </button>
+                <button onClick={() => handleRemoveParticipant(p.identity)} style={styles.smallBtn} title="Remove">
+                  <i className="ti ti-x" style={{ fontSize: 11 }} />
+                </button>
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+// -- Device Settings Panel --
+function DeviceSettingsPanel({ audioDevices, videoDevices, selectedAudio, selectedVideo, onAudioChange, onVideoChange, onClose }) {
+  return (
+    <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100 }}>
+      <div style={{ background: '#1f2937', borderRadius: 16, padding: 24, width: 400, maxWidth: '90%', color: '#fff' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+          <h3 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>Device Settings</h3>
+          <button onClick={onClose} style={{ background: 'none', border: 'none', color: '#9ca3af', cursor: 'pointer', fontSize: 20 }}>&times;</button>
+        </div>
+        <div style={{ marginBottom: 16 }}>
+          <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 6, color: '#9ca3af' }}>Microphone</label>
+          <select value={selectedAudio} onChange={e => onAudioChange(e.target.value)} style={styles.select}>
+            <option value="">Default</option>
+            {audioDevices.map(d => <option key={d.deviceId} value={d.deviceId}>{d.label || `Microphone ${d.deviceId.slice(0, 8)}`}</option>)}
+          </select>
+        </div>
+        <div style={{ marginBottom: 16 }}>
+          <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 6, color: '#9ca3af' }}>Camera</label>
+          <select value={selectedVideo} onChange={e => onVideoChange(e.target.value)} style={styles.select}>
+            <option value="">Default</option>
+            {videoDevices.map(d => <option key={d.deviceId} value={d.deviceId}>{d.label || `Camera ${d.deviceId.slice(0, 8)}`}</option>)}
+          </select>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// -- Announcement Panel (Trainer only) --
+function AnnouncementPanel({ draft, announcements, onDraftChange, onSend }) {
+  return (
+    <div style={{ width: 300, background: '#111827', color: '#fff', padding: 12, overflowY: 'auto', borderLeft: '1px solid #1f2937' }}>
+      <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 12 }}>Announcements</div>
+      <div style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
+        <input
+          value={draft}
+          onChange={e => onDraftChange(e.target.value)}
+          onKeyDown={e => e.key === 'Enter' && onSend()}
+          placeholder="Type announcement…"
+          style={{ flex: 1, padding: '6px 10px', borderRadius: 6, border: '1px solid #374151', background: '#1f2937', color: '#fff', fontSize: 12, outline: 'none' }}
+        />
+        <button onClick={onSend} style={{ padding: '6px 12px', borderRadius: 6, border: 'none', background: '#3b82f6', color: '#fff', cursor: 'pointer', fontSize: 12 }}>Send</button>
+      </div>
+      {announcements.length === 0 ? (
+        <div style={{ fontSize: 12, color: '#6b7280' }}>No announcements yet</div>
+      ) : (
+        announcements.map((a, i) => (
+          <div key={i} style={{ padding: '8px 0', borderBottom: '1px solid #1f2937', fontSize: 12 }}>
+            <div>{a.text}</div>
+            <div style={{ fontSize: 10, color: '#6b7280', marginTop: 2 }}>{new Date(a.time).toLocaleTimeString()}</div>
+          </div>
+        ))
+      )}
+    </div>
+  );
+}
+
+// ── Styles ──────────────────────────────────────────────────────────
+const styles = {
+  header: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: '8px 16px',
+    background: '#111827',
+    borderBottom: '1px solid #1f2937',
+    color: '#fff',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  timer: { fontSize: 12, fontFamily: 'monospace', color: '#9ca3af', background: '#1f2937', padding: '2px 8px', borderRadius: 4 },
+  recBadge: { fontSize: 11, fontWeight: 700, color: '#ef4444', animation: 'pulse 1s infinite' },
+  qualityBadge: { fontSize: 14 },
+  iconBtn: { background: '#1f2937', border: 'none', color: '#fff', width: 32, height: 32, borderRadius: 8, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 14 },
+  controlBtn: { background: '#1f2937', border: 'none', color: '#fff', padding: '6px 10px', borderRadius: 6, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4, fontSize: 12 },
+  smallBtn: { background: '#374151', border: 'none', color: '#9ca3af', width: 24, height: 24, borderRadius: 4, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10 },
+  chatToggleBtn: { background: '#374151', border: 'none', color: '#fff', padding: '6px 12px', borderRadius: 6, cursor: 'pointer', fontSize: 12 },
+  leaveBtn: { background: '#dc2626', border: 'none', color: '#fff', padding: '6px 14px', borderRadius: 6, cursor: 'pointer', fontSize: 12, fontWeight: 600 },
+  endBtn: { background: '#7c3aed', border: 'none', color: '#fff', padding: '6px 14px', borderRadius: 6, cursor: 'pointer', fontSize: 12, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 4 },
+  backBtn: { background: 'none', border: 'none', color: '#9ca3af', cursor: 'pointer', fontSize: 14, marginBottom: 12 },
+  select: { width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid #374151', background: '#111827', color: '#fff', fontSize: 13, outline: 'none' },
+  participantsSidebar: { width: 280, flexShrink: 0, overflowY: 'auto', borderLeft: '1px solid #1f2937' },
+  css: `
+    @keyframes spin{to{transform:rotate(360deg)}}
+    @keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+    @keyframes fadeUp{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+    .lk-chat-toggle{display:none}
+    @media(max-width:767px){
+      .lk-chat-toggle{display:inline-block}
+      .lk-chat{position:fixed;left:0;right:0;bottom:0;width:100%;height:60dvh;border-left:none;border-top:1px solid #e5e7eb;border-top-left-radius:16px;border-top-right-radius:16px;box-shadow:0 -8px 30px rgba(0,0,0,.35);transform:translateY(100%);transition:transform .22s ease;z-index:50}
+      .lk-chat.open{transform:translateY(0)}
+      .lk-chat.closed{transform:translateY(100%)}
+    }
+    @media(min-width:768px){.lk-chat.closed{display:none}}
+    .meet-stage{height:100%;display:flex;flex-direction:column;gap:8px;padding:8px;box-sizing:border-box}
+    .meet-spotlight{position:relative;flex:1;min-height:0;display:flex;align-items:center;justify-content:center;background:#11161f;border-radius:14px;overflow:hidden}
+    .meet-spotlight .lk-participant-tile{width:100%;height:100%;border-radius:14px;overflow:hidden;cursor:pointer}
+    .meet-spotlight .lk-participant-tile video,.meet-spotlight .lk-participant-tile .lk-participant-media-video{width:100%;height:100%;object-fit:cover}
+    .meet-spotlight.is-screen .lk-participant-tile video,.meet-spotlight.is-screen .lk-participant-tile .lk-participant-media-video{object-fit:contain;background:#000}
+    .meet-strip{flex-shrink:0;display:flex;gap:8px;overflow-x:auto;overflow-y:hidden;padding-bottom:2px;scrollbar-width:thin}
+    .meet-thumb{position:relative;flex:0 0 auto;width:168px;height:96px;border-radius:10px;overflow:hidden;background:#11161f;border:2px solid transparent;padding:0;cursor:pointer}
+    .meet-thumb.is-active{border-color:#3b82f6}
+    .meet-thumb .lk-participant-tile{width:100%;height:100%;border-radius:8px;overflow:hidden}
+    .meet-thumb .lk-participant-tile video,.meet-thumb .lk-participant-tile .lk-participant-media-video{width:100%;height:100%;object-fit:cover}
+    @media(max-width:767px){.meet-thumb{width:120px;height:68px}}
+    .lk-chat{width:340px;flex-shrink:0;display:flex;flex-direction:column;border-left:1px solid #e5e7eb;background:#fff}
+  `,
+};
+

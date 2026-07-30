@@ -106,23 +106,33 @@ export default function LiveWorkshop() {
     setAnnouncement('');
   };
 
-  const sessionStatus = workshopSession?.status || selected?.status || '';
+  // ── BUG FIX: Use Session model status as source of truth ──────────────
+  // The Workshop model status is secondary. Session status drives the UI.
+  // If session is completed, we must NOT show LIVE or allow start/enter.
+  const sessionStatus = workshopSession?.status || '';
   const isLive        = sessionStatus === 'live';
-  const canStart      = sessionId && ['scheduled'].includes(sessionStatus);
+  const isCompleted   = sessionStatus === 'completed';
+  const isScheduled   = sessionStatus === 'scheduled';
+  const canStart      = sessionId && isScheduled && !isLive && !isCompleted;
+  const canEnter      = isLive;
+  const canEnd        = isLive;
 
   const joined    = participants.filter(p => p.attendance?.attendanceStatus === 'Present' || p.attendance?.attendanceStatus === 'Partial');
   const notJoined = participants.filter(p => !p.attendance || p.attendance?.attendanceStatus === 'Absent');
 
-  // If we have a live connection, render the LiveKit room
+// If we have a live connection, render the LiveKit room
   if (liveConn?.token && liveConn?.url) {
     return (
       <LiveRoom
         token={liveConn.token}
         serverUrl={liveConn.url}
         canPublish={true}
+        isTrainer={true}
         title={workshopSession?.title || selected?.title || 'Live Workshop'}
         identityName="Trainer"
+        sessionId={sessionId}
         onLeave={handleLeave}
+        onSessionEnd={handleEnd}
       />
     );
   }
