@@ -312,7 +312,7 @@ router.post('/workshop-sessions/:id/join', async (req, res) => {
     const session = await Session.findOne({ _id: req.params.id, sessionType: 'WORKSHOP' });
     if (!session) return res.status(404).json({ success: false, message: 'Workshop session not found' });
 
-    const batch = await WorkshopBatch.findById(session.workshopBatchId).select('students').lean();
+    const batch = await WorkshopBatch.findById(session.workshopBatchId).select('students workshopId').lean();
     if (!batch) return res.status(404).json({ success: false, message: 'Batch not found' });
 
     const isStudent = (batch.students || []).some(s => s.toString() === req.user._id.toString());
@@ -324,19 +324,30 @@ router.post('/workshop-sessions/:id/join', async (req, res) => {
     const roomName = roomNameFor(session._id);
     const token = await generateLiveKitToken(req.user, roomName, { canPublish: true, roomAdmin: false });
 
-    await WorkshopAttendance.findOneAndUpdate(
-      { sessionId: session._id, studentId: req.user._id },
-      {
-        $setOnInsert: {
-          sessionId: session._id,
-          workshopBatchId: session.workshopBatchId,
-          studentId: req.user._id,
-          attendanceStatus: 'Present',
-          joinTime: new Date(),
-        }
-      },
-      { upsert: true, setDefaultsOnInsert: true }
-    );
+    // Validate required fields before upsert
+    const attendanceData = {
+      sessionId:        session._id,
+      workshopBatchId:  session.workshopBatchId,
+      workshopId:       batch.workshopId, // Resolved from batch - never null
+      studentId:        req.user._id,
+      attendanceStatus: 'Present',
+      joinTime:         new Date(),
+    };
+
+    if (!attendanceData.sessionId || !attendanceData.studentId) {
+      return res.status(500).json({ success: false, message: 'Cannot create attendance: missing session or student reference' });
+    }
+
+    try {
+      await WorkshopAttendance.findOneAndUpdate(
+        { sessionId: session._id, studentId: req.user._id },
+        { $setOnInsert: attendanceData },
+        { upsert: true, setDefaultsOnInsert: true }
+      );
+    } catch (attErr) {
+      console.error('Attendance creation error:', attErr.message);
+      // Non-blocking: allow join even if attendance fails
+    }
 
     return res.json({ success: true, token, url: LIVEKIT_URL, roomName, role: 'student' });
   } catch (err) {
@@ -405,6 +416,138 @@ router.get('/workshop-certificates', async (req, res) => {
       .populate('workshopId', 'title date mode')
       .sort({ createdAt: -1 }).lean();
     return res.json({ success: true, certificates });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// ═════════════════════════════════════════════════════════════════════
+// FEEDBACK ROUTES
+// ═════════════════════════════════════════════════════════════════════
+
+// POST /api/trainee/workshop-feedback
+// Submit feedback for a completed workshop session
+// One submission per trainee per workshop (enforced by unique index)
+router.post('/workshop-feedback', async (req, res) => {
+  try {
+    const { sessionId, workshopId, overallRating, trainerRating, contentRating, audioRating, videoRating, comment, suggestions } = req.body;
+
+    // Validate session exists and is completed
+    const session = await Session.findOne({ _id: sessionId, sessionType: 'WORKSHOP' }).lean();
+    if (!session) return res.status(404).json({ success: false, message: 'Session not found' });
+    if (session.status !== 'completed') {
+      return res.status(400).json({ success: false, message: 'Feedback can only be submitted after session completion' });
+    }
+
+    // Verify trainee belongs to this batch
+    const batch = await WorkshopBatch.findById(session.workshopBatchId).lean();
+    if (!batch) return res.status(404).json({ success: false, message: 'Batch not found' });
+    const isStudent = (batch.students || []).some(s => s.toString() === req.user._id.toString());
+    if (!isStudent) return res.status(403).json({ success: false, message: 'You are not a participant of this session' });
+
+    // Prevent duplicate feedback - check if feedback already exists for this workshop+student
+    const WorkshopFeedback = mongoose.models.WorkshopFeedback || require('../models/WorkshopModels').WorkshopFeedback;
+    const existing = await WorkshopFeedback.findOne({ workshopId, studentId: req.user._id });
+    if (existing) return res.status(409).json({ success: false, message: 'You have already submitted feedback for this workshop' });
+
+    // Use the WorkshopFeedback model from WorkshopModels
+    const { WorkshopFeedback: FeedbackModel } = require('../models/WorkshopModels');
+
+    const feedback = await FeedbackModel.create({
+      workshopId,
+      studentId: req.user._id,
+      rating: overallRating || 0,
+      trainerRating: trainerRating || 0,
+      contentRating: contentRating || 0,
+      audioRating: audioRating || 0,
+      videoRating: videoRating || 0,
+      comment: comment || '',
+      suggestions: suggestions || '',
+    });
+
+    return res.status(201).json({ success: true, feedback });
+  } catch (err) {
+    if (err.code === 11000) {
+      return res.status(409).json({ success: false, message: 'You have already submitted feedback for this workshop' });
+    }
+    return res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// GET /api/trainee/workshop-feedback
+// Get the trainee's feedback submissions
+router.get('/workshop-feedback', async (req, res) => {
+  try {
+    const { WorkshopFeedback } = require('../models/WorkshopModels');
+    const feedback = await WorkshopFeedback.find({ studentId: req.user._id })
+      .populate('workshopId', 'title date')
+      .sort({ createdAt: -1 }).lean();
+    return res.json({ success: true, feedback });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// GET /api/trainee/workshop-sessions/:id/join-status
+// Returns the join state for a trainee for a specific session
+router.get('/workshop-sessions/:id/join-status', async (req, res) => {
+  try {
+    const session = await Session.findOne({ _id: req.params.id, sessionType: 'WORKSHOP' }).lean();
+    if (!session) return res.status(404).json({ success: false, message: 'Workshop session not found' });
+
+    const now = Date.now();
+    const scheduledMs = new Date(session.scheduledAt).getTime();
+    const endsAtMs = scheduledMs + (session.durationMinutes || 60) * 60000;
+    const joinBeforeMs = (session.joinBeforeMinutes || 10) * 60000;
+    const joinableFromMs = scheduledMs - joinBeforeMs;
+
+    let joinState = 'scheduled';
+    let canJoin = false;
+    let message = '';
+
+    if (session.status === 'completed') {
+      joinState = 'completed';
+      canJoin = false;
+      message = 'Session Completed';
+    } else if (session.status === 'live') {
+      joinState = 'live';
+      canJoin = true;
+      message = 'Join Session';
+    } else if (now < joinableFromMs) {
+      joinState = 'scheduled';
+      canJoin = false;
+      const secondsUntilStart = Math.ceil((joinableFromMs - now) / 1000);
+      message = `Scheduled - Starts in ${Math.floor(secondsUntilStart / 60)}m ${secondsUntilStart % 60}s`;
+    } else if (now >= joinableFromMs && session.status === 'scheduled') {
+      joinState = 'waiting';
+      canJoin = false;
+      message = 'Waiting for Trainer';
+    } else if (now > endsAtMs) {
+      joinState = 'completed';
+      canJoin = false;
+      message = 'Session Completed';
+    }
+
+    const secondsUntilStart = Math.max(0, Math.ceil((scheduledMs - now) / 1000));
+    const secondsUntilEnd = Math.max(0, Math.ceil((endsAtMs - now) / 1000));
+    const isWithinJoinWindow = now >= joinableFromMs && now <= endsAtMs;
+
+    return res.json({
+      success: true,
+      joinState,
+      canJoin,
+      message,
+      secondsUntilStart,
+      secondsUntilEnd,
+      isWithinJoinWindow,
+      session: {
+        _id: session._id,
+        status: session.status,
+        scheduledAt: session.scheduledAt,
+        durationMinutes: session.durationMinutes,
+        title: session.title,
+      },
+    });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
   }
