@@ -231,7 +231,7 @@ const LiveRoom = ({ session, isHost = false, onClose, onEndSession }) => {
 
   // IMPORTANT: room MUST equal session._id — the backend starts egress on this exact
   // room name, so the token, the room everyone joins, and the recording all line up.
-  const room = session._id || session.id;
+  const room = `session_${session._id || session.id}`;
 
   const [token, setToken] = useState(null);
   const [url,   setUrl]   = useState(LIVEKIT_URL);

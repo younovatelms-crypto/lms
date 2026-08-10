@@ -363,6 +363,121 @@ router.delete('/registrations/:id', async (req, res) => {
 });
 
 // ── ANALYTICS ─────────────────────────────────────────────────────────────────
+// ══════════════════════════════════════════════════════════════════════════════
+// WORKSHOP FEEDBACK — real MongoDB data for admin
+// ══════════════════════════════════════════════════════════════════════════════
+// GET /api/admin/workshops/feedback
+const { WorkshopFeedback, WorkshopAttendance, WorkshopCertificate, WorkshopRecording } = require('../models/WorkshopModels');
+const WorkshopBatch = require('../models/WorkshopBatch');
+const Recording = require('../models/Recording');
+
+router.get('/workshops/feedback', async (req, res) => {
+  try {
+    const { workshopId, search, page = 1, limit = 50 } = req.query;
+    const filter = {};
+    if (workshopId && mongoose.Types.ObjectId.isValid(workshopId)) filter.workshopId = workshopId;
+
+    const skip = (Number(page) - 1) * Number(limit);
+    const total = await WorkshopFeedback.countDocuments(filter);
+    const feedback = await WorkshopFeedback.find(filter)
+      .populate('studentId', 'name email profilePicture')
+      .populate('workshopId', 'title date mode')
+      .populate('sessionId', 'title scheduledAt status')
+      .populate('trainerId', 'name email')
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(Number(limit))
+      .lean();
+
+    return res.json({ success: true, feedback, total, page: Number(page) });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// ══════════════════════════════════════════════════════════════════════════════
+// WORKSHOP RECORDINGS — real MongoDB data for admin
+// ══════════════════════════════════════════════════════════════════════════════
+// GET /api/admin/workshops/recordings
+router.get('/workshops/recordings', async (req, res) => {
+  try {
+    const { workshopId, page = 1, limit = 50 } = req.query;
+    const filter = {};
+    if (workshopId && mongoose.Types.ObjectId.isValid(workshopId)) filter.workshopId = workshopId;
+
+    const recordings = await Recording.find(filter)
+      .populate('sessionId', 'title scheduledAt')
+      .populate('trainerId', 'name email')
+      .sort({ createdAt: -1 })
+      .limit(Number(limit))
+      .skip((Number(page) - 1) * Number(limit))
+      .lean();
+
+    const total = await Recording.countDocuments(filter);
+
+    // Enrich with batch/workshop info
+    const sessionIds = [...new Set(recordings.map(r => r.sessionId?._id?.toString()).filter(Boolean))];
+    const sessions = await Session.find({ _id: { $in: sessionIds } })
+      .populate({ path: 'workshopBatchId', populate: { path: 'workshopId', select: 'title' } })
+      .select('workshopBatchId')
+      .lean();
+    const sessionMap = {};
+    sessions.forEach(s => {
+      sessionMap[s._id.toString()] = s.workshopBatchId?.workshopId?.title || '';
+    });
+
+    const enriched = recordings.map(r => ({
+      ...r,
+      workshopName: sessionMap[r.sessionId?._id?.toString()] || '',
+    }));
+
+    return res.json({ success: true, recordings: enriched, total, page: Number(page) });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// DELETE /api/admin/workshops/recordings/:id
+router.delete('/workshops/recordings/:id', async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ success: false, message: 'Invalid recording ID' });
+    }
+    const recording = await Recording.findByIdAndDelete(req.params.id);
+    if (!recording) return res.status(404).json({ success: false, message: 'Recording not found' });
+    return res.json({ success: true, message: 'Recording deleted' });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// ══════════════════════════════════════════════════════════════════════════════
+// WORKSHOP CERTIFICATES — real MongoDB data for admin
+// ══════════════════════════════════════════════════════════════════════════════
+// GET /api/admin/workshops/certificates
+router.get('/workshops/certificates', async (req, res) => {
+  try {
+    const { workshopId, status, page = 1, limit = 50 } = req.query;
+    const filter = {};
+    if (workshopId && mongoose.Types.ObjectId.isValid(workshopId)) filter.workshopId = workshopId;
+    if (status) filter.status = status;
+
+    const total = await WorkshopCertificate.countDocuments(filter);
+    const certificates = await WorkshopCertificate.find(filter)
+      .populate('studentId', 'name email')
+      .populate('workshopId', 'title date')
+      .populate('issuedBy', 'name')
+      .sort({ createdAt: -1 })
+      .limit(Number(limit))
+      .skip((Number(page) - 1) * Number(limit))
+      .lean();
+
+    return res.json({ success: true, certificates, total, page: Number(page) });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+});
+
 // GET /api/admin/analytics/placement
 router.get('/analytics/placement', async (req, res) => {
   const pipeline = await User.aggregate([
@@ -709,6 +824,28 @@ router.delete('/interviews/:id', async (req, res) => {
   const interview = await Interview.findByIdAndDelete(req.params.id);
   if (!interview) return res.status(404).json({ success: false, message: 'Interview not found' });
   return res.json({ success: true, message: 'Interview deleted' });
+});
+
+// GET /api/admin/attendance — LMS attendance overview (admin)
+// Query: ?session=<id>&batch=<id>&trainee=<id>
+router.get('/attendance', async (req, res) => {
+  try {
+    const { session, batch, trainee } = req.query;
+    const filter = {};
+    if (session) filter.session = session;
+    if (batch) filter.batch = batch;
+    if (trainee) filter.trainee = trainee;
+
+    const records = await Attendance.find(filter)
+      .populate('session', 'title scheduledAt durationMinutes status')
+      .populate('trainee', 'name email')
+      .populate('batch', 'name')
+      .sort({ createdAt: -1 });
+
+    return res.json({ success: true, records });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
 });
 
 module.exports = router;

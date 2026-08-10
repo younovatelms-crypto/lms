@@ -96,6 +96,15 @@ function WorkshopForm({ initial, onClose, onSave, saving }) {
   const handleSave = (status) => {
     if (!form.title.trim()) { alert('Workshop title is required'); return; }
     if (!form.date) { alert('Workshop date is required'); return; }
+
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const selected = new Date(form.date + 'T' + (form.time || '00:00'));
+    if (selected < today) {
+      alert('Workshop date/time cannot be in the past.');
+      return;
+    }
+
     const seatsErr = validateMaxSeats(form.maxSeats);
     if (seatsErr) {
       alert(seatsErr);
@@ -164,7 +173,7 @@ function WorkshopForm({ initial, onClose, onSave, saving }) {
             </select>
           </Field>
           <Field label="Date" required>
-            <input style={S.input} type="date" value={form.date} onChange={e => set('date', e.target.value)} />
+            <input style={S.input} type="date" value={form.date} onChange={e => set('date', e.target.value)} min={new Date().toISOString().split('T')[0]} />
           </Field>
           <Field label="Time">
             <input style={S.input} type="time" value={form.time} onChange={e => set('time', e.target.value)} />

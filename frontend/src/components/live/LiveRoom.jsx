@@ -16,9 +16,12 @@ import {
   isTrackReference,
 } from '@livekit/components-react';
 import { Track, RoomEvent, ConnectionState } from 'livekit-client';
+import axios from 'axios';
 import '@livekit/components-styles';
 
-// ── Helpers ──────────────────────────────────────────────────────────
+const API = process.env.REACT_APP_API_BASE_URL || 'http://localhost:8080';
+
+// ── Helpers
 const idOf = (t) => `${t?.participant?.identity ?? ''}:${t?.source ?? ''}`;
 
 const fmtTimer = (sec) => {
@@ -205,14 +208,31 @@ export default function LiveRoom({
               <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                 {isTrainer && (
                   <>
-                    <button onClick={() => setRecordingState(r => r === 'recording' ? 'paused' : 'recording')} style={styles.controlBtn} title={recordingState === 'recording' ? 'Pause Recording' : 'Start Recording'}>
-                      <i className={`ti ti-${recordingState === 'recording' ? 'player-pause' : 'circle-record'}`} style={{ fontSize: 16, color: recordingState === 'recording' ? '#ef4444' : '#fff' }} />
+              <button onClick={async () => {
+                if (recordingState === 'recording') {
+                  // Pause not supported - use stop
+                  if (!sessionId) return;
+                  try {
+                    const token = localStorage.getItem('token');
+                    await axios.post(`${API}/api/workshop-sessions/${sessionId}/recording/stop`, {}, {
+                      headers: { Authorization: `Bearer ${token}` }
+                    });
+                    setRecordingState('processing');
+                  } catch (e) { console.error('Stop recording error:', e); }
+                } else {
+                  setRecordingState('recording');
+                  // Start recording is handled by backend on session start
+                  try {
+                    const token = localStorage.getItem('token');
+                    await axios.post(`${API}/api/workshop-sessions/${sessionId}/recording/start`, {}, {
+                      headers: { Authorization: `Bearer ${token}` }
+                    });
+                  } catch (e) { console.error('Start recording error:', e); }
+                }
+              }} style={styles.controlBtn} title={recordingState === 'recording' ? 'Stop Recording' : 'Start Recording'}>
+                      <i className={`ti ti-${recordingState === 'recording' ? 'player-stop' : 'circle-record'}`} style={{ fontSize: 16, color: recordingState === 'recording' ? '#ef4444' : '#fff' }} />
+                      {recordingState === 'recording' ? ' Stop' : ' Record'}
                     </button>
-                    {recordingState === 'recording' && (
-                      <button onClick={() => setRecordingState('processing')} style={styles.controlBtn} title="Stop Recording">
-                        <i className="ti ti-player-stop" style={{ fontSize: 16 }} />
-                      </button>
-                    )}
                   </>
                 )}
               </div>

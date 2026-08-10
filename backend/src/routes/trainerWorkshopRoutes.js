@@ -353,7 +353,10 @@ router.get('/:id/feedback', async (req, res) => {
     const authErr = await assertTrainerOwnsWorkshop(req.params.id, req.user._id);
     if (authErr) return res.status(authErr.status).json({ success: false, message: authErr.message });
     const feedback = await WorkshopFeedback.find({ workshopId: req.params.id })
-      .populate('studentId', 'name email profilePicture').sort('-createdAt').lean();
+      .populate('studentId', 'name email profilePicture')
+      .populate('sessionId', 'title scheduledAt status')
+      .populate('trainerId', 'name email')
+      .sort('-createdAt').lean();
     const total = feedback.length;
     const avgRating  = total ? Number((feedback.reduce((a, f) => a + f.rating, 0) / total).toFixed(1)) : 0;
     const avgTrainer = total ? Number((feedback.filter(f => f.trainerRating).reduce((a, f) => a + (f.trainerRating || 0), 0) / total).toFixed(1)) : 0;

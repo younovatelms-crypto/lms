@@ -6,11 +6,12 @@
 const express       = require('express');
 const mongoose      = require('mongoose');
 const Session       = require('../models/Session');
+const Recording     = require('../models/Recording');
 const WorkshopBatch = require('../models/WorkshopBatch');
 const { WorkshopPublicRegistration, WorkshopAttendance, WorkshopCertificate } = require('../models/WorkshopModels');
 const { protect, authorize } = require('../middleware/auth');
 const { generateLiveKitToken, roomNameFor, LIVEKIT_URL, startRecording, stopRecording } = require('../services/livekitService');
-const { emitToRole } = require('../services/socketService');
+const { emitToRole, emitToSession } = require('../services/socketService');
 
 const router    = express.Router();
 const isValidId = (id) => mongoose.Types.ObjectId.isValid(id);
@@ -82,6 +83,11 @@ router.post('/', protect, authorize('admin'), async (req, res) => {
     if (!scheduledAt)
       return res.status(400).json({ success: false, message: 'scheduledAt is required' });
 
+    const scheduledDate = new Date(scheduledAt);
+    if (isNaN(scheduledDate.getTime()) || scheduledDate < new Date()) {
+      return res.status(400).json({ success: false, message: 'Session date/time cannot be in the past.' });
+    }
+
     const batch = await WorkshopBatch.findById(workshopBatchId)
       .populate('workshopId', 'title')
       .lean();
@@ -149,6 +155,13 @@ router.put('/:id', protect, authorize('admin'), async (req, res) => {
     const allowed = ['title', 'description', 'scheduledAt', 'durationMinutes', 'status'];
     const update  = {};
     allowed.forEach(k => { if (req.body[k] !== undefined) update[k] = req.body[k]; });
+
+    if (update.scheduledAt) {
+      const sd = new Date(update.scheduledAt);
+      if (isNaN(sd.getTime()) || sd < new Date()) {
+        return res.status(400).json({ success: false, message: 'Session date/time cannot be in the past.' });
+      }
+    }
 
     const session = await Session.findOneAndUpdate(
       { _id: req.params.id, sessionType: 'WORKSHOP' },
@@ -294,6 +307,7 @@ router.post('/:id/start', protect, authorize('trainer'), async (req, res) => {
 // ═══════════════════════════════════════════════════════════════════════════════
 // POST /api/workshop-sessions/:id/end  [trainer only]
 // Ends session, updates batch status, updates Workshop status, emits realtime events.
+// Auto-finalizes all attendance, saves Recording doc, disconnects participants.
 // ═══════════════════════════════════════════════════════════════════════════════
 router.post('/:id/end', protect, authorize('trainer'), async (req, res) => {
   try {
@@ -303,15 +317,27 @@ router.post('/:id/end', protect, authorize('trainer'), async (req, res) => {
     const session = await Session.findOne({ _id: req.params.id, sessionType: 'WORKSHOP', trainerId: req.user._id });
     if (!session) return res.status(404).json({ success: false, message: 'Workshop session not found or not yours' });
 
+    const endedAt = new Date();
+    let durationSeconds = 0;
+
     // Stop any active recording
     try {
       if (session.egressId) {
         await stopRecording(session.egressId);
+        if (session.startedAt) {
+          durationSeconds = Math.round((endedAt.getTime() - new Date(session.startedAt).getTime()) / 1000);
+        }
+        // Update Recording doc
+        const Recording = require('../models/Recording');
+        await Recording.findOneAndUpdate(
+          { egressId: session.egressId },
+          { $set: { status: 'processing', endedAt, durationSeconds } }
+        );
       }
     } catch (_) {}
 
     session.status  = 'completed';
-    session.endedAt = new Date();
+    session.endedAt = endedAt;
     if (session.recordingStatus === 'recording') session.recordingStatus = 'processing';
     await session.save();
 
@@ -329,24 +355,40 @@ router.post('/:id/end', protect, authorize('trainer'), async (req, res) => {
       }
     } catch (_) {}
 
-    // Mark all unmarked attendance records for this session
-    // Anyone who was marked 'Present' but didn't leave gets auto-finalized
+    // Auto-finalize ALL attendance records for this session
+    // Calculate duration for each participant based on their joinTime
     try {
-      const now = new Date();
-      await WorkshopAttendance.updateMany(
-        {
-          sessionId: session._id,
-          leaveTime: { $exists: false },
-          attendanceStatus: 'Present',
-        },
-        {
+      const allAttendance = await WorkshopAttendance.find({ sessionId: session._id }).lean();
+      const sessionDurationMin = session.durationMinutes || 60;
+
+      for (const record of allAttendance) {
+        const joinTime = record.joinTime || session.scheduledAt;
+        const leaveTime = record.leaveTime || endedAt;
+        const attendedMin = Math.max(0, Math.round((new Date(leaveTime).getTime() - new Date(joinTime).getTime()) / 60000));
+        const pct = Math.min(100, Math.round((attendedMin / sessionDurationMin) * 100));
+        const status = pct >= 75 ? 'Present' : pct >= 25 ? 'Partial' : 'Absent';
+
+        await WorkshopAttendance.findByIdAndUpdate(record._id, {
           $set: {
-            leaveTime: session.endedAt,
-            attendancePct: 75,
-            attendanceStatus: 'Present',
+            leaveTime,
+            duration: attendedMin,
+            attendancePct: pct,
+            attendanceStatus: status,
           },
+        });
+
+        // Mark certificate eligibility for attendees with >= 60%
+        if (pct >= ATTENDANCE_ELIGIBILITY_PCT) {
+          const batchDoc = await WorkshopBatch.findById(session.workshopBatchId).select('workshopId').lean();
+          if (batchDoc?.workshopId) {
+            await WorkshopCertificate.findOneAndUpdate(
+              { workshopId: batchDoc.workshopId, studentId: record.studentId },
+              { workshopId: batchDoc.workshopId, studentId: record.studentId, status: 'Eligible' },
+              { upsert: true, setDefaultsOnInsert: true }
+            );
+          }
         }
-      );
+      }
     } catch (_) {}
 
     // Realtime: notify all participants session ended
@@ -355,7 +397,7 @@ router.post('/:id/end', protect, authorize('trainer'), async (req, res) => {
       emitToSession(session._id.toString(), 'session:ended', {
         sessionId: session._id,
         status: 'completed',
-        endedAt: session.endedAt,
+        endedAt,
         message: 'Session has ended. Attendance is locked. Feedback is now available.',
       });
       emitToRole('trainer', 'session:status', {
@@ -369,7 +411,7 @@ router.post('/:id/end', protect, authorize('trainer'), async (req, res) => {
       });
     } catch (_) {}
 
-    return res.json({ success: true, message: 'Workshop session ended', session });
+    return res.json({ success: true, message: 'Workshop session ended', session, endedAt });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
   }
@@ -637,8 +679,70 @@ router.post('/:id/announcement', protect, authorize('trainer'), async (req, res)
 });
 
 // ═══════════════════════════════════════════════════════════════════════════════
+// POST /api/workshop-sessions/:id/recording/start  [trainer only]
+// Starts recording via LiveKit Egress, saves Recording doc in MongoDB.
+// ═══════════════════════════════════════════════════════════════════════════════
+router.post('/:id/recording/start', protect, authorize('trainer'), async (req, res) => {
+  try {
+    if (!isValidId(req.params.id))
+      return res.status(400).json({ success: false, message: 'Invalid session ID' });
+
+    const session = await Session.findOne({ _id: req.params.id, sessionType: 'WORKSHOP' });
+    if (!session) return res.status(404).json({ success: false, message: 'Workshop session not found' });
+
+    if (session.trainerId.toString() !== req.user._id.toString())
+      return res.status(403).json({ success: false, message: 'Forbidden' });
+
+    const roomName = roomNameFor(session._id);
+
+    // Start recording via LiveKit
+    let egressId = '';
+    try {
+      egressId = await startRecording(roomName);
+      if (!egressId) throw new Error('No egress ID returned');
+    } catch (err) {
+      return res.status(500).json({ success: false, message: 'Failed to start recording: ' + err.message });
+    }
+
+    // Save Recording document in MongoDB
+    const Recording = require('../models/Recording');
+    const recording = await Recording.create({
+      sessionId: session._id,
+      trainerId: req.user._id,
+      egressId,
+      roomName,
+      status: 'active',
+      startedAt: new Date(),
+    });
+
+    // Update session
+    session.egressId = egressId;
+    session.recordingStatus = 'recording';
+    if (!session.recordings.includes(recording._id)) {
+      session.recordings.push(recording._id);
+    }
+    await session.save();
+
+    // Emit realtime event
+    try {
+      const { emitToSession } = require('../services/socketService');
+      emitToSession(session._id.toString(), 'recording:status', {
+        sessionId: session._id,
+        recordingId: recording._id,
+        status: 'recording',
+        startedAt: recording.startedAt,
+      });
+    } catch (_) {}
+
+    return res.json({ success: true, message: 'Recording started', recording, egressId });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// ═══════════════════════════════════════════════════════════════════════════════
 // POST /api/workshop-sessions/:id/recording/stop  [trainer only]
-// Stops the recording and saves the recording metadata.
+// Stops the recording, calculates duration, saves Recording doc in MongoDB.
 // ═══════════════════════════════════════════════════════════════════════════════
 router.post('/:id/recording/stop', protect, authorize('trainer'), async (req, res) => {
   try {
@@ -651,14 +755,73 @@ router.post('/:id/recording/stop', protect, authorize('trainer'), async (req, re
     if (session.trainerId.toString() !== req.user._id.toString())
       return res.status(403).json({ success: false, message: 'Forbidden' });
 
+    let durationSeconds = 0;
+    let endedAt = new Date();
+    let recordingDoc = null;
+
+    // Stop via LiveKit
     try {
       await stopRecording(session.egressId);
     } catch (_) {}
 
+    // Calculate duration from session startedAt
+    if (session.startedAt) {
+      durationSeconds = Math.round((endedAt.getTime() - new Date(session.startedAt).getTime()) / 1000);
+    }
+
+    // Find and update the Recording document
+    try {
+      const Recording = require('../models/Recording');
+      recordingDoc = await Recording.findOneAndUpdate(
+        { egressId: session.egressId },
+        {
+          $set: {
+            status: 'processing',
+            endedAt,
+            durationSeconds,
+          },
+        },
+        { new: true }
+      );
+
+      if (!recordingDoc) {
+        // Create one if not found
+        recordingDoc = await Recording.create({
+          sessionId: session._id,
+          trainerId: req.user._id,
+          egressId: session.egressId || '',
+          roomName: session.roomName || '',
+          status: 'processing',
+          startedAt: session.startedAt || endedAt,
+          endedAt,
+          durationSeconds,
+        });
+      }
+    } catch (recErr) {
+      console.warn('Recording doc update failed:', recErr.message);
+    }
+
     session.recordingStatus = 'processing';
     await session.save();
 
-    return res.json({ success: true, message: 'Recording stopped and processing' });
+    // Emit realtime event
+    try {
+      const { emitToSession } = require('../services/socketService');
+      emitToSession(session._id.toString(), 'recording:status', {
+        sessionId: session._id,
+        recordingId: recordingDoc?._id,
+        status: 'processing',
+        endedAt,
+        durationSeconds,
+      });
+    } catch (_) {}
+
+    return res.json({
+      success: true,
+      message: 'Recording stopped and processing',
+      recording: recordingDoc,
+      durationSeconds,
+    });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
   }

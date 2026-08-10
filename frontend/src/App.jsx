@@ -34,6 +34,7 @@ import AdminTrainees     from './pages/admin/Trainees';
 import AdminTrainers     from './pages/admin/Trainers';
 import AdminBatches      from './pages/admin/Batches';
 import AdminSessions     from './pages/admin/Sessions';
+import AdminLmsAttendance from './pages/admin/LmsAttendance';
 import AdminLmsContent   from './pages/admin/LmsContent';
 import AdminAssignments  from './pages/admin/Assignments';
 import AdminRegistrations from './pages/admin/Registrations';
@@ -47,7 +48,7 @@ import AdminWorkshopDashboard      from './pages/admin/workshops/WorkshopDashboa
 import WorkshopManagement          from './pages/admin/workshops/WorkshopManagement';
 import WorkshopRegistrationsAdmin  from './pages/admin/workshops/WorkshopRegistrations';
 import WorkshopLiveSessions    from './pages/admin/workshops/LiveSessions';
-import WorkshopAttendance         from './pages/admin/workshops/WorkshopAttendance';
+import WorkshopAttendance         from './pages/admin/workshops/WorkshopAttendanceReal';
 import AdminWorkshopFeedback      from './pages/admin/workshops/WorkshopFeedback';
 import AdminWorkshopCertificates  from './pages/admin/workshops/WorkshopCertificates';
 import WorkshopReports         from './pages/admin/workshops/WorkshopReports';
@@ -96,6 +97,7 @@ import TraineeAssignments from './pages/trainee/Assignments';
 import TraineeSettings from './pages/trainee/Settings';
 import Trainee_Courses from './pages/trainee/Trainee_Courses';
 import Trainee_CourseDetail from './pages/trainee/Trainee_CourseDetail';
+import TraineeWorkshopFeedback from './pages/trainee/WorkshopFeedback';
 
 
 
@@ -178,6 +180,7 @@ function App() {
             <Route path="batches"       element={<AdminBatches />} />
 
             <Route path="sessions"      element={<AdminSessions />} />
+            <Route path="attendance"    element={<AdminLmsAttendance />} />
             <Route path="lms"           element={<AdminLmsContent />} />
             <Route path="assignments"  element={<AdminAssignments />} />
             <Route path="registrations" element={<AdminRegistrations />} />
@@ -231,6 +234,7 @@ function App() {
             <Route path="dashboard"   element={<TraineeDashboard />} />
             <Route path="sessions"    element={<TraineeSessions />} />
             <Route path="assignments" element={<TraineeAssignments />} />
+            <Route path="feedback" element={<TraineeWorkshopFeedback />} />
             <Route path="settings"    element={<TraineeSettings />} />
             <Route path="profile" element={<Profile />} />
             <Route path="courses" element={<Trainee_Courses />} />

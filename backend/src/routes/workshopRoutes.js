@@ -3,7 +3,9 @@ const express  = require('express');
 const mongoose = require('mongoose');
 const crypto   = require('crypto');
 const Workshop = require('../models/Workshop');
-const { WorkshopPublicRegistration } = require('../models/WorkshopModels');
+const Session   = require('../models/Session');
+const Recording = require('../models/Recording');
+const { WorkshopPublicRegistration, WorkshopFeedback, WorkshopCertificate } = require('../models/WorkshopModels');
 const WorkshopBatch = require('../models/WorkshopBatch');
 const User     = require('../models/User');
 const { protect, authorize } = require('../middleware/auth');
@@ -168,6 +170,10 @@ router.post('/register', async (req, res) => {
     if (existing)
       return res.status(409).json({ success: false, message: 'Already registered for this workshop.' });
 
+    // ── Link to existing User account if one matches this email ────────────────
+    const existingUser = await User.findOne({ email: normalEmail }).lean();
+    const userId = existingUser?._id || null;
+
     // ── Create registration ───────────────────────────────────────────────────
     const registration = await WorkshopPublicRegistration.create({
       workshopId,
@@ -183,6 +189,7 @@ router.post('/register', async (req, res) => {
       experience:         cleanExp,
       linkedin:           (linkedin || '').trim(),
       github:             (github   || '').trim(),
+      userId,
       registrationStatus: 'Registered',
       registrationDate:   new Date(),
     });
@@ -500,6 +507,179 @@ router.delete('/admin/registrations/:id', protect, authorize('admin'), async (re
   }
 });
 
+// ═══════════════════════════════════════════════════════════════════════════════
+// GET /api/workshops/admin/feedback  [admin]
+// Real MongoDB feedback across all workshops, with stats + rating distribution.
+// ═══════════════════════════════════════════════════════════════════════════════
+router.get('/admin/feedback', protect, authorize('admin'), async (req, res) => {
+  try {
+    const { workshopId, search, rating, page = 1, limit = 50 } = req.query;
+    const filter = {};
+    if (workshopId && isValidId(workshopId)) filter.workshopId = workshopId;
+    if (rating) filter.rating = Number(rating);
+
+    if (search) {
+      // Search across populated student name + comment via aggregation
+      const students = await User.find({ name: { $regex: search, $options: 'i' } }).select('_id').lean();
+      const studentIds = students.map(s => s._id);
+      filter.$or = [
+        { studentId: { $in: studentIds } },
+        { comment:    { $regex: search, $options: 'i' } },
+        { suggestions:{ $regex: search, $options: 'i' } },
+      ];
+    }
+
+    const skip  = (Number(page) - 1) * Number(limit);
+    const total = await WorkshopFeedback.countDocuments(filter);
+
+    const feedback = await WorkshopFeedback.find(filter)
+      .populate('studentId', 'name email profilePicture')
+      .populate('workshopId', 'title date mode')
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(Number(limit))
+      .lean();
+
+    // ── Global stats ─────────────────────────────────────────────────────
+    const [avgAgg, distAgg, countAgg] = await Promise.all([
+      WorkshopFeedback.aggregate([
+        { $match: filter },
+        { $group: { _id: null, avgRating: { $avg: '$rating' }, avgTrainer: { $avg: '$trainerRating' }, count: { $sum: 1 } } },
+      ]),
+      WorkshopFeedback.aggregate([
+        { $match: filter },
+        { $group: { _id: '$rating', count: { $sum: 1 } } },
+      ]),
+      WorkshopFeedback.countDocuments(filter),
+    ]);
+
+    const dist = [5, 4, 3, 2, 1].map(star => ({
+      star,
+      count: distAgg.find(d => d._id === star)?.count || 0,
+    }));
+
+    return res.json({
+      success: true,
+      feedback,
+      stats: {
+        total: avgAgg[0]?.count || countAgg || 0,
+        avgRating: avgAgg[0] ? Number(avgAgg[0].avgRating.toFixed(1)) : 0,
+        avgTrainer: avgAgg[0] ? Number(avgAgg[0].avgTrainer.toFixed(1)) : 0,
+        dist,
+      },
+      meta: { total, page: Number(page), limit: Number(limit), pages: Math.ceil(total / Number(limit)) },
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// GET /api/workshops/admin/recordings  [admin]
+// All recording documents with workshop / trainer / session enrichment.
+// ═══════════════════════════════════════════════════════════════════════════════
+router.get('/admin/recordings', protect, authorize('admin'), async (req, res) => {
+  try {
+    const { search, status, page = 1, limit = 50 } = req.query;
+    const filter = {};
+    if (status && status !== 'all') filter.status = status;
+
+    const skip  = (Number(page) - 1) * Number(limit);
+
+    let baseQuery = Recording.find(filter)
+      .sort({ createdAt: -1 });
+
+    const total = await Recording.countDocuments(filter);
+
+    let recordings = await baseQuery.skip(skip).limit(Number(limit)).lean();
+
+    // Enrich with session + trainer info
+    if (recordings.length > 0) {
+      const sessionIds = [...new Set(recordings.map(r => r.sessionId).filter(Boolean))];
+      const trainerIds = [...new Set(recordings.map(r => r.trainerId).filter(Boolean))];
+      const [sessions, trainers] = await Promise.all([
+        Session.find({ _id: { $in: sessionIds } })
+          .populate({ path: 'workshopBatchId', populate: { path: 'workshopId', select: 'title' } })
+          .select('title sessionType workshopBatchId scheduledAt status')
+          .lean(),
+        User.find({ _id: { $in: trainerIds } }).select('name email').lean(),
+      ]);
+      const sessMap = {};
+      sessions.forEach(s => { sessMap[s._id.toString()] = s; });
+      const trMap = {};
+      trainers.forEach(t => { trMap[t._id.toString()] = t; });
+
+      recordings = recordings.map(r => {
+        const s = r.sessionId ? sessMap[r.sessionId.toString()] : null;
+        return {
+          ...r,
+          session: s ? { _id: s._id, title: s.title, status: s.status, scheduledAt: s.scheduledAt } : null,
+          workshopName: s?.workshopBatchId?.workshopId?.title || '',
+          trainer: r.trainerId && trMap[r.trainerId.toString()] ? trMap[r.trainerId.toString()] : null,
+        };
+      });
+
+      // Client-side search after enrichment
+      if (search) {
+        const q = search.toLowerCase();
+        recordings = recordings.filter(r =>
+          (r.workshopName || '').toLowerCase().includes(q) ||
+          (r.session?.title || '').toLowerCase().includes(q) ||
+          (r.trainer?.name || '').toLowerCase().includes(q) ||
+          (r.filename || '').toLowerCase().includes(q)
+        );
+      }
+    }
+
+    // ── Stats ─────────────────────────────────────────────────────────────
+    const [totalAgg, activeAgg, processingAgg, storageAgg] = await Promise.all([
+      Recording.countDocuments(),
+      Recording.countDocuments({ status: 'active' }),
+      Recording.countDocuments({ status: 'processing' }),
+      Recording.aggregate([{ $group: { _id: null, totalSize: { $sum: '$sizeBytes' }, totalDuration: { $sum: '$durationSeconds' } } }]),
+    ]);
+
+    return res.json({
+      success: true,
+      recordings,
+      stats: {
+        total: totalAgg,
+        active: activeAgg,
+        processing: processingAgg,
+        totalStorageMB: storageAgg[0] ? +(storageAgg[0].totalSize / (1024 * 1024)).toFixed(1) : 0,
+        totalDurationSeconds: storageAgg[0]?.totalDuration || 0,
+      },
+      meta: { total, page: Number(page), limit: Number(limit), pages: Math.ceil(total / Number(limit)) },
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// DELETE /api/workshops/admin/recordings/:id  [admin]
+// ═══════════════════════════════════════════════════════════════════════════════
+router.delete('/admin/recordings/:id', protect, authorize('admin'), async (req, res) => {
+  try {
+    if (!isValidId(req.params.id))
+      return res.status(400).json({ success: false, message: 'Invalid recording ID' });
+    const recording = await Recording.findByIdAndDelete(req.params.id);
+    if (!recording) return res.status(404).json({ success: false, message: 'Recording not found' });
+
+    // Also remove from session.recordings if referenced
+    try {
+      await Session.updateOne(
+        { _id: recording.sessionId },
+        { $pull: { recordings: recording._id } }
+      );
+    } catch (_) {}
+
+    return res.json({ success: true, message: 'Recording deleted' });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+});
+
 // ── Workshop Batch routes (all BEFORE /:id) ──────────────────────────────────
 
 // PATCH /api/workshops/batches/:batchId/assign-trainer
@@ -808,6 +988,11 @@ router.post('/', protect, authorize('admin'), async (req, res) => {
     if (!title) return res.status(400).json({ success: false, message: 'title is required' });
     if (!date)  return res.status(400).json({ success: false, message: 'date is required' });
 
+    const resolvedDate = new Date(date);
+    if (isNaN(resolvedDate.getTime()) || resolvedDate < new Date().setHours(0, 0, 0, 0)) {
+      return res.status(400).json({ success: false, message: 'Workshop date cannot be in the past.' });
+    }
+
     let resolvedTrainerId = req.body.trainerId || req.user._id;
 
     if (!isValidId(resolvedTrainerId)) resolvedTrainerId = req.user._id;
@@ -889,6 +1074,13 @@ router.put('/:id', protect, authorize('admin'), async (req, res) => {
     if (!existing) return res.status(404).json({ success: false, message: 'Workshop not found' });
 
     const updates = { ...req.body };
+    if (updates.date) {
+      const resolvedDate = new Date(updates.date);
+      if (isNaN(resolvedDate.getTime()) || resolvedDate < new Date().setHours(0, 0, 0, 0)) {
+        return res.status(400).json({ success: false, message: 'Workshop date cannot be in the past.' });
+      }
+    }
+
     if (updates.status === 'Published') { updates.published = true; updates.registrationOpen = true; }
     if (updates.status === 'Archived' || updates.status === 'Cancelled') { updates.published = false; updates.registrationOpen = false; }
 
