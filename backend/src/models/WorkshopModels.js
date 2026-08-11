@@ -54,7 +54,9 @@ workshopResourceSchema.index({ workshopId: 1 });
 // ── WorkshopFeedback ──────────────────────────────────────────────────────────
 const workshopFeedbackSchema = new mongoose.Schema({
   workshopId:    { type: mongoose.Schema.Types.ObjectId, ref: 'Workshop', required: true },
+  sessionId:     { type: mongoose.Schema.Types.ObjectId, ref: 'Session',  required: true },
   studentId:     { type: mongoose.Schema.Types.ObjectId, ref: 'User',     required: true },
+  trainerId:     { type: mongoose.Schema.Types.ObjectId, ref: 'User',     required: true },
   rating:        { type: Number, min: 1, max: 5, required: true },
   trainerRating: { type: Number, min: 1, max: 5, default: 0 },
   contentRating: { type: Number, min: 1, max: 5, default: 0 },
@@ -64,7 +66,7 @@ const workshopFeedbackSchema = new mongoose.Schema({
   suggestions:   { type: String, default: '' },
 }, { timestamps: true });
 
-workshopFeedbackSchema.index({ workshopId: 1, studentId: 1 }, { unique: true });
+workshopFeedbackSchema.index({ sessionId: 1, studentId: 1 }, { unique: true });
 
 // ── WorkshopCertificate ───────────────────────────────────────────────────────
 const workshopCertificateSchema = new mongoose.Schema({

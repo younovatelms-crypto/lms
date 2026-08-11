@@ -97,6 +97,14 @@ function ScheduleModal({ batches, batchStatus, onClose, onSave, saving, saveErro
   const handleSubmit = (e) => {
     e.preventDefault();
     if (!form.workshopBatchId || !form.title.trim() || !form.scheduledAt) return;
+
+    const now = new Date();
+    const local = new Date(form.scheduledAt);
+    if (local < now) {
+      alert('Session date/time cannot be in the past.');
+      return;
+    }
+
     onSave(form);
   };
 
@@ -126,7 +134,7 @@ function ScheduleModal({ batches, batchStatus, onClose, onSave, saving, saveErro
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <label style={{ display: 'block' }}>
               <span style={{ fontSize: 12, fontWeight: 600, color: '#64748B', display: 'block', marginBottom: 5 }}>Date & Time *</span>
-              <input type="datetime-local" style={S.input} value={form.scheduledAt} onChange={e => set('scheduledAt', e.target.value)} required />
+              <input type="datetime-local" style={S.input} value={form.scheduledAt} onChange={e => set('scheduledAt', e.target.value)} required min={new Date().toISOString().slice(0, 16)} />
             </label>
             <label style={{ display: 'block' }}>
               <span style={{ fontSize: 12, fontWeight: 600, color: '#64748B', display: 'block', marginBottom: 5 }}>Duration (min)</span>

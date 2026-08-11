@@ -5,10 +5,11 @@ import SidebarLayout from '../shared/SidebarLayout';
 const NAV = [
   {
     label: 'My Learning',
-    items: [
+items: [
       { to: '/trainee/dashboard',   icon: 'layout-dashboard', label: 'Dashboard'   },
       { to: '/trainee/courses',     icon: 'book',             label: 'My Courses'  },
       { to: '/trainee/sessions',    icon: 'video',            label: 'Sessions'    },
+      { to: '/trainee/feedback',    icon: 'star',             label: 'Feedback'    },
       // { to: '/trainee/assignments', icon: 'file-pencil',      label: 'Assignments' },
     ],
   },

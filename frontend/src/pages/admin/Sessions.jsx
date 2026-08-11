@@ -549,24 +549,61 @@ export default function AdminSessions() {
                 </Field>
               </div>
 
-              <Field label={`Trainees (${modal.form.trainees.length} selected — optional, batch members can also join)`}>
-                <div style={traineeBox}>
-                  {formTrainees.length === 0 ? (
-                    <span style={{ fontSize: 13, color: '#657691' }}>No trainees available.</span>
-                  ) : (
-                    formTrainees.map((t) => {
-                      const id = String(t._id);
-                      const on = modal.form.trainees.includes(id);
-                      return (
-                        <label key={id} style={traineeRow(on)}>
-                          <input type="checkbox" checked={on} onChange={() => toggleTrainee(id)} />
-                          <span>{t.name}{t.email ? <span style={{ color: '#657691' }}> · {t.email}</span> : null}</span>
-                        </label>
-                      );
-                    })
-                  )}
-                </div>
-              </Field>
+               <Field label={`Trainees (${modal.form.trainees.length} selected — optional, batch members can also join)`}>
+                 <div style={traineeBox}>
+                   {formTrainees.length > 0 && (
+                     <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 6, padding: '4px 6px' }}>
+                       <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 600, color: '#334155', cursor: 'pointer' }}>
+                         <input
+                           type="checkbox"
+                           ref={(el) => {
+                             if (el) {
+                               const allSelected = formTrainees.length > 0 && formTrainees.every(t => modal.form.trainees.includes(String(t._id)));
+                               const someSelected = formTrainees.some(t => modal.form.trainees.includes(String(t._id)));
+                               el.checked = allSelected;
+                               el.indeterminate = someSelected && !allSelected;
+                             }
+                           }}
+                           onChange={() => {
+                             const allSelected = formTrainees.every(t => modal.form.trainees.includes(String(t._id)));
+                             if (allSelected) {
+                               const idsToRemove = new Set(formTrainees.map(t => String(t._id)));
+                               setModal(m => ({ ...m, form: { ...m.form, trainees: m.form.trainees.filter(id => !idsToRemove.has(id)) } }));
+                             } else {
+                               const merged = [...new Set([...modal.form.trainees, ...formTrainees.map(t => String(t._id))])];
+                               setModal(m => ({ ...m, form: { ...m.form, trainees: merged } }));
+                             }
+                           }}
+                         />
+                         Select All
+                       </label>
+                       {modal.form.trainees.length > 0 && (
+                         <button
+                           type="button"
+                           onClick={() => setModal(m => ({ ...m, form: { ...m.form, trainees: [] } }))}
+                           style={{ fontSize: 12, color: '#dc2626', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 600, padding: 0 }}
+                         >
+                           Deselect All
+                         </button>
+                       )}
+                     </div>
+                   )}
+                   {formTrainees.length === 0 ? (
+                     <span style={{ fontSize: 13, color: '#657691' }}>No trainees available.</span>
+                   ) : (
+                     formTrainees.map((t) => {
+                       const id = String(t._id);
+                       const on = modal.form.trainees.includes(id);
+                       return (
+                         <label key={id} style={traineeRow(on)}>
+                           <input type="checkbox" checked={on} onChange={() => toggleTrainee(id)} />
+                           <span>{t.name}{t.email ? <span style={{ color: '#657691' }}> · {t.email}</span> : null}</span>
+                         </label>
+                       );
+                     })
+                   )}
+                 </div>
+               </Field>
 
               <div style={{ display: 'grid', gridTemplateColumns: modal.mode === 'edit' && !isMobile ? '1fr 1fr' : '1fr', gap: 14 }}>
                 <Field label="Passcode (optional)">

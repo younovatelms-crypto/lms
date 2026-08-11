@@ -1,5 +1,9 @@
-import React, { useState, useMemo } from 'react';
-import { WORKSHOPS_MOCK, WORKSHOP_REGISTRATIONS_MOCK, formatDateTime } from './workshopMockData';
+// Admin Workshop Feedback — loads real MongoDB data from WorkshopFeedback collection
+import React, { useEffect, useState, useMemo } from 'react';
+import axios from 'axios';
+import { useSelector } from 'react-redux';
+
+const API = process.env.REACT_APP_API_BASE_URL || 'http://localhost:8080';
 
 const S = {
   page:    { padding: '20px 28px', fontFamily: 'Public Sans, system-ui, sans-serif', background: '#F1F5F9', minHeight: '100vh' },
@@ -11,26 +15,6 @@ const S = {
   pill:    { fontSize: 11, color: '#94A3B8', background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 20, padding: '3px 10px', fontWeight: 600 },
   btnGhost:{ background: '#fff', color: '#475569', border: '1px solid #E2E8F0', padding: '9px 14px', borderRadius: 10, fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', display: 'flex', alignItems: 'center', gap: 6 },
 };
-
-// Mock feedback data
-const FEEDBACK_MOCK = [
-  { id: 'f-1', studentName: 'Arun Kumar',  workshopId: 'w-1', rating: 5, trainerRating: 5, comment: 'Excellent session! Very practical and well-structured.', date: new Date(Date.now() - 86400000 * 2).toISOString() },
-  { id: 'f-2', studentName: 'Divya S',     workshopId: 'w-1', rating: 4, trainerRating: 4, comment: 'Good content. Would love more hands-on exercises.', date: new Date(Date.now() - 86400000 * 3).toISOString() },
-  { id: 'f-3', studentName: 'Karthik R',   workshopId: 'w-2', rating: 5, trainerRating: 5, comment: 'Best workshop I have attended. Highly recommend!', date: new Date(Date.now() - 86400000 * 1).toISOString() },
-  { id: 'f-4', studentName: 'Priya M',     workshopId: 'w-3', rating: 3, trainerRating: 4, comment: 'Average. Expected more depth on prompt engineering.', date: new Date(Date.now() - 86400000 * 4).toISOString() },
-  { id: 'f-5', studentName: 'Rahul V',     workshopId: 'w-4', rating: 4, trainerRating: 5, comment: 'Great trainer! Content was relevant and up to date.', date: new Date(Date.now() - 86400000 * 1).toISOString() },
-];
-
-const RATING_DIST = [
-  { star: 5, count: 18 },
-  { star: 4, count: 12 },
-  { star: 3, count: 5 },
-  { star: 2, count: 2 },
-  { star: 1, count: 1 },
-];
-
-const TREND_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'];
-const TREND_VALS   = [3.8, 4.0, 4.1, 4.2, 4.3, 4.3];
 
 function Stars({ rating, size = 14 }) {
   return (
@@ -55,7 +39,6 @@ function KPICard({ title, value, icon, accent, sub }) {
   );
 }
 
-// Inline bar chart for rating distribution
 function RatingDistChart({ data }) {
   const max = Math.max(...data.map(d => d.count), 1);
   const total = data.reduce((a, d) => a + d.count, 0);
@@ -78,55 +61,87 @@ function RatingDistChart({ data }) {
   );
 }
 
-// Trend line chart (SVG)
-function TrendChart({ months, values, color = '#F59E0B' }) {
-  const w = 300, h = 80;
-  const max = Math.max(...values, 5);
-  const min = Math.min(...values, 0);
-  const range = max - min || 1;
-  const step = w / (values.length - 1 || 1);
-  const coords = values.map((v, i) => ({ x: i * step, y: h - ((v - min) / range) * (h - 16) - 8 }));
-  const d = coords.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
-  return (
-    <div>
-      <svg width="100%" viewBox={`0 0 ${w} ${h}`} style={{ display: 'block' }}>
-        <path d={d} fill="none" stroke={color} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-        {coords.map((p, i) => <circle key={i} cx={p.x} cy={p.y} r={4} fill={color} />)}
-      </svg>
-      <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4 }}>
-        {months.map(m => <span key={m} style={{ fontSize: 11, color: '#94A3B8', fontWeight: 600 }}>{m}</span>)}
-      </div>
-    </div>
-  );
-}
-
-export default function WorkshopFeedback() {
-  const [search,    setSearch]    = useState('');
+export default function AdminWorkshopFeedback() {
+  const token = useSelector(s => s.auth?.token || '');
+  const [feedback, setFeedback] = useState([]);
+  const [workshops, setWorkshops] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
   const [fWorkshop, setFWorkshop] = useState('all');
-  const [fRating,   setFRating]   = useState('all');
+  const [fRating, setFRating] = useState('all');
 
-  const avgRating     = (FEEDBACK_MOCK.reduce((a, f) => a + f.rating, 0) / FEEDBACK_MOCK.length).toFixed(1);
-  const avgTrainer    = (FEEDBACK_MOCK.reduce((a, f) => a + f.trainerRating, 0) / FEEDBACK_MOCK.length).toFixed(1);
-  const totalResp     = FEEDBACK_MOCK.length;
-  const totalReg      = WORKSHOP_REGISTRATIONS_MOCK.length;
-  const pendingFeedback = totalReg - totalResp;
+  useEffect(() => {
+    const fetchData = async () => {
+      try {
+        const headers = { Authorization: `Bearer ${token}` };
+        // Fetch all workshops for filter
+        const wsRes = await axios.get(`${API}/api/workshops/admin/all`, { headers });
+        const allWorkshops = wsRes.data?.data?.workshops || [];
+        setWorkshops(allWorkshops);
+
+        // Fetch all feedback from admin API
+        const fbRes = await axios.get(`${API}/api/admin/workshops/feedback`, { headers });
+        const allFeedback = fbRes.data?.feedback || [];
+        setFeedback(allFeedback);
+      } catch (err) {
+        console.error('Failed to load feedback:', err);
+      } finally {
+        setLoading(false);
+      }
+    };
+    if (token) fetchData();
+  }, [token]);
+
+  const stats = useMemo(() => {
+    const total = feedback.length;
+    const avgRating = total ? Number((feedback.reduce((a, f) => a + (f.rating || 0), 0) / total).toFixed(1)) : 0;
+    const avgTrainer = total ? Number((feedback.filter(f => f.trainerRating).reduce((a, f) => a + (f.trainerRating || 0), 0) / total).toFixed(1)) : 0;
+    const dist = [5, 4, 3, 2, 1].map(star => ({
+      star,
+      count: feedback.filter(f => Math.round(f.rating || 0) === star).length,
+    }));
+    const pending = allWorkshopsTotal - total;
+    return { total, avgRating, avgTrainer, dist, pending: Math.max(0, pending) };
+  }, [feedback]);
+
+  // Total registrations for pending calculation
+  const allWorkshopsTotal = workshops.reduce((a, w) => a + (w.registrationCount || 0), 0);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return FEEDBACK_MOCK.filter(f =>
-      (!q || f.studentName.toLowerCase().includes(q) || f.comment.toLowerCase().includes(q)) &&
-      (fWorkshop === 'all' || f.workshopId === fWorkshop) &&
-      (fRating   === 'all' || f.rating === Number(fRating))
+    return feedback.filter(f => {
+      const studentName = (f.studentId?.name || f.studentName || '').toLowerCase();
+      const comment = (f.comment || '').toLowerCase();
+      const wsName = (f.workshopId?.title || f.workshopName || '').toLowerCase();
+      const matchQ = !q || studentName.includes(q) || comment.includes(q) || wsName.includes(q);
+      const matchW = fWorkshop === 'all' || (f.workshopId?._id || f.workshopId) === fWorkshop;
+      const matchR = fRating === 'all' || Math.round(f.rating || 0) === Number(fRating);
+      return matchQ && matchW && matchR;
+    });
+  }, [feedback, search, fWorkshop, fRating]);
+
+  const formatDate = (d) => {
+    if (!d) return '—';
+    return new Date(d).toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' });
+  };
+
+  if (loading) {
+    return (
+      <div style={S.page}>
+        <div style={{ display: 'flex', justifyContent: 'center', padding: 60 }}>
+          <div style={{ width: 32, height: 32, borderRadius: '50%', border: '3px solid #E2E8F0', borderTopColor: '#1E3A5F', animation: 'spin .7s linear infinite' }} />
+        </div>
+        <style>{`@keyframes spin{to{transform:rotate(360deg)}}`}</style>
+      </div>
     );
-  }, [search, fWorkshop, fRating]);
+  }
 
   return (
     <div style={S.page}>
-      {/* Header */}
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 20, flexWrap: 'wrap', gap: 12 }}>
         <div>
           <h2 style={{ margin: 0, fontSize: 22, fontWeight: 800, color: '#0F172A' }}>Feedback</h2>
-          <p style={{ margin: '4px 0 0', fontSize: 13, color: '#64748B' }}>Collect and analyse participant feedback across workshops.</p>
+          <p style={{ margin: '4px 0 0', fontSize: 13, color: '#64748B' }}>Real feedback data from MongoDB WorkshopFeedback collection.</p>
         </div>
         <button style={S.btnGhost}>
           <i className="ti ti-download" style={{ fontSize: 13 }} /> Export
@@ -135,44 +150,47 @@ export default function WorkshopFeedback() {
 
       {/* KPI Cards */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 14, marginBottom: 20 }}>
-        <KPICard title="Average Rating"  value={avgRating}       icon="star"         accent="#F59E0B" sub="Out of 5.0" />
-        <KPICard title="Responses"       value={totalResp}       icon="message"      accent="#3B82F6" sub="Total submitted" />
-        <KPICard title="Pending Feedback"value={pendingFeedback} icon="clock"        accent="#F97316" sub="Not yet submitted" />
-        <KPICard title="Trainer Rating"  value={avgTrainer}      icon="chalkboard"   accent="#8B5CF6" sub="Average trainer score" />
+        <KPICard title="Average Rating"  value={stats.avgRating}   icon="star"         accent="#F59E0B" sub="Out of 5.0" />
+        <KPICard title="Responses"       value={stats.total}       icon="message"      accent="#3B82F6" sub="Total submitted" />
+        <KPICard title="Pending Feedback"value={stats.pending}     icon="clock"        accent="#F97316" sub="Not yet submitted" />
+        <KPICard title="Trainer Rating"  value={stats.avgTrainer}  icon="chalkboard"   accent="#8B5CF6" sub="Average trainer score" />
       </div>
 
       {/* Charts Row */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16 }}>
-
-        {/* Rating Distribution */}
         <div style={S.card}>
           <div style={S.panelHd}>
             <span style={{ fontSize: 14, fontWeight: 700, color: '#0F172A' }}>Rating Distribution</span>
-            <span style={S.pill}>{totalResp} responses</span>
+            <span style={S.pill}>{stats.total} responses</span>
           </div>
           <div style={{ padding: '16px 20px', display: 'flex', gap: 24, alignItems: 'center' }}>
             <div style={{ textAlign: 'center', flexShrink: 0 }}>
-              <div style={{ fontSize: 48, fontWeight: 800, color: '#0F172A', lineHeight: 1 }}>{avgRating}</div>
-              <Stars rating={Math.round(Number(avgRating))} size={16} />
-              <div style={{ fontSize: 12, color: '#64748B', marginTop: 4 }}>{totalResp} reviews</div>
+              <div style={{ fontSize: 48, fontWeight: 800, color: '#0F172A', lineHeight: 1 }}>{stats.avgRating}</div>
+              <Stars rating={Math.round(Number(stats.avgRating))} size={16} />
+              <div style={{ fontSize: 12, color: '#64748B', marginTop: 4 }}>{stats.total} reviews</div>
             </div>
             <div style={{ flex: 1 }}>
-              <RatingDistChart data={RATING_DIST} />
+              <RatingDistChart data={stats.dist} />
             </div>
           </div>
         </div>
 
-        {/* Feedback Trend */}
         <div style={S.card}>
           <div style={S.panelHd}>
-            <span style={{ fontSize: 14, fontWeight: 700, color: '#0F172A' }}>Feedback Trend</span>
-            <span style={S.pill}>Avg rating / month</span>
+            <span style={{ fontSize: 14, fontWeight: 700, color: '#0F172A' }}>Feedback Summary</span>
+            <span style={S.pill}>Real data</span>
           </div>
           <div style={{ padding: '16px 20px' }}>
-            <div style={{ fontSize: 22, fontWeight: 800, color: '#0F172A', marginBottom: 12 }}>
-              {TREND_VALS[TREND_VALS.length - 1]} <span style={{ fontSize: 13, color: '#10B981', fontWeight: 700 }}>▲ +0.5</span>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div style={{ background: '#F8FAFC', borderRadius: 8, padding: 12, textAlign: 'center' }}>
+                <div style={{ fontSize: 24, fontWeight: 800, color: '#F59E0B' }}>{stats.total}</div>
+                <div style={{ fontSize: 11, color: '#64748B', fontWeight: 600, marginTop: 4 }}>Total Responses</div>
+              </div>
+              <div style={{ background: '#F8FAFC', borderRadius: 8, padding: 12, textAlign: 'center' }}>
+                <div style={{ fontSize: 24, fontWeight: 800, color: '#8B5CF6' }}>{stats.avgTrainer}</div>
+                <div style={{ fontSize: 11, color: '#64748B', fontWeight: 600, marginTop: 4 }}>Avg Trainer Rating</div>
+              </div>
             </div>
-            <TrendChart months={TREND_MONTHS} values={TREND_VALS} color="#F59E0B" />
           </div>
         </div>
       </div>
@@ -185,7 +203,7 @@ export default function WorkshopFeedback() {
         </div>
         <select style={S.input} value={fWorkshop} onChange={e => setFWorkshop(e.target.value)}>
           <option value="all">Workshop: All</option>
-          {WORKSHOPS_MOCK.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}
+          {workshops.map(w => <option key={w._id} value={w._id}>{w.title}</option>)}
         </select>
         <select style={S.input} value={fRating} onChange={e => setFRating(e.target.value)}>
           <option value="all">Rating: All</option>
@@ -202,25 +220,31 @@ export default function WorkshopFeedback() {
         <div style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead>
-              <tr>{['Student','Workshop','Rating','Trainer Rating','Comment','Date'].map(h => <th key={h} style={S.th}>{h}</th>)}</tr>
+              <tr>{['Student','Workshop','Trainer','Rating','Trainer Rating','Content','Comment','Date'].map(h => <th key={h} style={S.th}>{h}</th>)}</tr>
             </thead>
             <tbody>
               {filtered.length === 0 ? (
-                <tr><td colSpan={6} style={{ ...S.td, textAlign: 'center', padding: 40, color: '#94A3B8' }}>No feedback found.</td></tr>
+                <tr><td colSpan={8} style={{ ...S.td, textAlign: 'center', padding: 40, color: '#94A3B8' }}>No feedback found in MongoDB.</td></tr>
               ) : filtered.map((f, i) => (
-                <tr key={f.id} style={{ background: i % 2 ? '#FAFAFA' : '#fff' }}>
-                  <td style={S.td}><span style={{ fontWeight: 700, color: '#0F172A' }}>{f.studentName}</span></td>
-                  <td style={S.td}>{WORKSHOPS_MOCK.find(w => w.id === f.workshopId)?.name || '—'}</td>
-                  <td style={S.td}><Stars rating={f.rating} /></td>
-                  <td style={S.td}><Stars rating={f.trainerRating} /></td>
+                <tr key={f._id || i} style={{ background: i % 2 ? '#FAFAFA' : '#fff' }}>
+                  <td style={S.td}><span style={{ fontWeight: 700, color: '#0F172A' }}>{f.studentId?.name || f.studentName || '—'}</span></td>
+                  <td style={S.td}>{f.workshopId?.title || f.workshopName || '—'}</td>
+                  <td style={S.td}>{f.trainerId?.name || f.trainerName || '—'}</td>
+                  <td style={S.td}><Stars rating={f.rating || 0} /></td>
+                  <td style={S.td}><Stars rating={f.trainerRating || 0} /></td>
+                  <td style={S.td}><Stars rating={f.contentRating || 0} /></td>
                   <td style={{ ...S.td, maxWidth: 300 }}>
-                    <span style={{ color: '#475569', fontStyle: 'italic' }}>"{f.comment}"</span>
+                    <span style={{ color: '#475569', fontStyle: 'italic' }}>"{f.comment || ''}"</span>
+                    {f.suggestions && <div style={{ fontSize: 11, color: '#94A3B8', marginTop: 4 }}>💡 {f.suggestions}</div>}
                   </td>
-                  <td style={S.td}>{formatDateTime(f.date)}</td>
+                  <td style={S.td}>{formatDate(f.createdAt || f.submittedAt)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
+        </div>
+        <div style={{ padding: '12px 16px', borderTop: '1px solid #F1F5F9', fontSize: 12, color: '#94A3B8', fontWeight: 600 }}>
+          Showing {filtered.length} of {feedback.length} records (from MongoDB WorkshopFeedback collection)
         </div>
       </div>
     </div>

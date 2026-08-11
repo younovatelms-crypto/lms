@@ -172,7 +172,7 @@ router.post('/sessions/:id/join', async (req, res) => {
       if (!att) {
         att = new Attendance({ session: session._id, trainee: req.user._id, batch: session.batchId });
       }
-      if (!att.joinedAt) att.joinedAt = now;
+      att.joinedAt = now;
       const { status } = classifyAttendance({ session, joinedAt: att.joinedAt, leftAt: null });
       att.status = status; att.source = 'self'; att.markedAt = now;
       if (session.batchId && !att.batch) att.batch = session.batchId;
@@ -203,7 +203,8 @@ router.post('/sessions/:id/attendance/leave', async (req, res) => {
     }
     att.leftAt = now;
     const { status, attendedSeconds } = classifyAttendance({ session, joinedAt: att.joinedAt || now, leftAt: now });
-    att.status = status; att.attendedSeconds = attendedSeconds; att.source = 'self'; att.markedAt = now;
+    att.attendedSeconds = (att.attendedSeconds || 0) + attendedSeconds;
+    att.status = status; att.source = 'self'; att.markedAt = now;
     if (session.batchId && !att.batch) att.batch = session.batchId;
     await att.save();
 
@@ -427,35 +428,39 @@ router.get('/workshop-certificates', async (req, res) => {
 
 // POST /api/trainee/workshop-feedback
 // Submit feedback for a completed workshop session
-// One submission per trainee per workshop (enforced by unique index)
+// One submission per trainee per session (enforced by unique index)
 router.post('/workshop-feedback', async (req, res) => {
   try {
     const { sessionId, workshopId, overallRating, trainerRating, contentRating, audioRating, videoRating, comment, suggestions } = req.body;
 
-    // Validate session exists and is completed
+    if (!sessionId) {
+      return res.status(400).json({ success: false, message: 'sessionId is required' });
+    }
+
     const session = await Session.findOne({ _id: sessionId, sessionType: 'WORKSHOP' }).lean();
     if (!session) return res.status(404).json({ success: false, message: 'Session not found' });
     if (session.status !== 'completed') {
       return res.status(400).json({ success: false, message: 'Feedback can only be submitted after session completion' });
     }
 
-    // Verify trainee belongs to this batch
-    const batch = await WorkshopBatch.findById(session.workshopBatchId).lean();
+    const batch = await WorkshopBatch.findById(session.workshopBatchId).select('workshopId students').lean();
     if (!batch) return res.status(404).json({ success: false, message: 'Batch not found' });
     const isStudent = (batch.students || []).some(s => s.toString() === req.user._id.toString());
     if (!isStudent) return res.status(403).json({ success: false, message: 'You are not a participant of this session' });
 
-    // Prevent duplicate feedback - check if feedback already exists for this workshop+student
     const WorkshopFeedback = mongoose.models.WorkshopFeedback || require('../models/WorkshopModels').WorkshopFeedback;
-    const existing = await WorkshopFeedback.findOne({ workshopId, studentId: req.user._id });
-    if (existing) return res.status(409).json({ success: false, message: 'You have already submitted feedback for this workshop' });
+    const existing = await WorkshopFeedback.findOne({ sessionId, studentId: req.user._id });
+    if (existing) return res.status(409).json({ success: false, message: 'You have already submitted feedback for this session' });
 
-    // Use the WorkshopFeedback model from WorkshopModels
     const { WorkshopFeedback: FeedbackModel } = require('../models/WorkshopModels');
 
+    const resolvedWorkshopId = workshopId || batch?.workshopId || session.workshopBatchId;
+
     const feedback = await FeedbackModel.create({
-      workshopId,
+      workshopId: resolvedWorkshopId,
+      sessionId,
       studentId: req.user._id,
+      trainerId: session.trainerId,
       rating: overallRating || 0,
       trainerRating: trainerRating || 0,
       contentRating: contentRating || 0,
@@ -468,7 +473,7 @@ router.post('/workshop-feedback', async (req, res) => {
     return res.status(201).json({ success: true, feedback });
   } catch (err) {
     if (err.code === 11000) {
-      return res.status(409).json({ success: false, message: 'You have already submitted feedback for this workshop' });
+      return res.status(409).json({ success: false, message: 'You have already submitted feedback for this session' });
     }
     return res.status(500).json({ success: false, message: err.message });
   }
@@ -481,6 +486,8 @@ router.get('/workshop-feedback', async (req, res) => {
     const { WorkshopFeedback } = require('../models/WorkshopModels');
     const feedback = await WorkshopFeedback.find({ studentId: req.user._id })
       .populate('workshopId', 'title date')
+      .populate('sessionId', 'title scheduledAt status')
+      .populate('trainerId', 'name email')
       .sort({ createdAt: -1 }).lean();
     return res.json({ success: true, feedback });
   } catch (err) {
