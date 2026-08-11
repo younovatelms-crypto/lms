@@ -38,7 +38,7 @@ const S = {
 const fmtDate = (d) => {
   if (!d) return '—';
   const dt = new Date(d);
-  return isNaN(dt) ? '—' : dt.toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return isNaN(dt) ? '—' : dt.toLocaleString('en-US', { month: 'short', day: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true });
 };
 
 const fmtShort = (d) => {
@@ -381,7 +381,7 @@ export default function LiveSessions() {
                   {announcements.map((a, i) => (
                     <div key={i} style={{ padding: '10px 16px', borderBottom: '1px solid #F8FAFC' }}>
                       <div style={{ fontSize: 13, color: '#334155' }}>{a.text}</div>
-                      <div style={{ fontSize: 11, color: '#94A3B8', marginTop: 3 }}>{a.time.toLocaleTimeString()}</div>
+                       <div style={{ fontSize: 11, color: '#94A3B8', marginTop: 3 }}>{a.time.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true })}</div>
                     </div>
                   ))}
                 </div>

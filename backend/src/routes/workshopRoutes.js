@@ -989,7 +989,13 @@ router.post('/', protect, authorize('admin'), async (req, res) => {
     if (!date)  return res.status(400).json({ success: false, message: 'date is required' });
 
     const resolvedDate = new Date(date);
-    if (isNaN(resolvedDate.getTime()) || resolvedDate < new Date().setHours(0, 0, 0, 0)) {
+    if (isNaN(resolvedDate.getTime())) {
+      return res.status(400).json({ success: false, message: 'Invalid date.' });
+    }
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const dateOnly = new Date(resolvedDate.getFullYear(), resolvedDate.getMonth(), resolvedDate.getDate());
+    if (dateOnly < today) {
       return res.status(400).json({ success: false, message: 'Workshop date cannot be in the past.' });
     }
 
@@ -1076,7 +1082,13 @@ router.put('/:id', protect, authorize('admin'), async (req, res) => {
     const updates = { ...req.body };
     if (updates.date) {
       const resolvedDate = new Date(updates.date);
-      if (isNaN(resolvedDate.getTime()) || resolvedDate < new Date().setHours(0, 0, 0, 0)) {
+      if (isNaN(resolvedDate.getTime())) {
+        return res.status(400).json({ success: false, message: 'Invalid date.' });
+      }
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const dateOnly = new Date(resolvedDate.getFullYear(), resolvedDate.getMonth(), resolvedDate.getDate());
+      if (dateOnly < today) {
         return res.status(400).json({ success: false, message: 'Workshop date cannot be in the past.' });
       }
     }

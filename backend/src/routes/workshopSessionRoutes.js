@@ -84,7 +84,13 @@ router.post('/', protect, authorize('admin'), async (req, res) => {
       return res.status(400).json({ success: false, message: 'scheduledAt is required' });
 
     const scheduledDate = new Date(scheduledAt);
-    if (isNaN(scheduledDate.getTime()) || scheduledDate < new Date()) {
+    if (isNaN(scheduledDate.getTime())) {
+      return res.status(400).json({ success: false, message: 'Invalid date/time.' });
+    }
+    const now = new Date();
+    const scheduledLocal = new Date(scheduledDate.getFullYear(), scheduledDate.getMonth(), scheduledDate.getDate(), scheduledDate.getHours(), scheduledDate.getMinutes());
+    const nowLocal = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours(), now.getMinutes());
+    if (scheduledLocal < nowLocal) {
       return res.status(400).json({ success: false, message: 'Session date/time cannot be in the past.' });
     }
 
@@ -158,7 +164,13 @@ router.put('/:id', protect, authorize('admin'), async (req, res) => {
 
     if (update.scheduledAt) {
       const sd = new Date(update.scheduledAt);
-      if (isNaN(sd.getTime()) || sd < new Date()) {
+      if (isNaN(sd.getTime())) {
+        return res.status(400).json({ success: false, message: 'Invalid date/time.' });
+      }
+      const now = new Date();
+      const scheduledLocal = new Date(sd.getFullYear(), sd.getMonth(), sd.getDate(), sd.getHours(), sd.getMinutes());
+      const nowLocal = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours(), now.getMinutes());
+      if (scheduledLocal < nowLocal) {
         return res.status(400).json({ success: false, message: 'Session date/time cannot be in the past.' });
       }
     }
@@ -264,6 +276,27 @@ router.post('/:id/start', protect, authorize('trainer'), async (req, res) => {
     session.egressId  = egressId || '';
     session.startedAt = new Date();
     await session.save();
+
+    // Create Recording document in MongoDB if egress started
+    if (egressId) {
+      try {
+        const Recording = require('../models/Recording');
+        const recording = await Recording.create({
+          sessionId: session._id,
+          trainerId: req.user._id,
+          egressId,
+          roomName,
+          status: 'active',
+          startedAt: new Date(),
+        });
+        if (!session.recordings.includes(recording._id)) {
+          session.recordings.push(recording._id);
+          await session.save();
+        }
+      } catch (recErr) {
+        console.error('Recording document creation error:', recErr.message);
+      }
+    }
 
     // Update WorkshopBatch status to Active when session goes live
     try {
@@ -481,8 +514,7 @@ router.post('/:id/join', protect, async (req, res) => {
         {
           $setOnInsert: attendanceData,
           $set: {
-            // Update joinTime on reconnect only if not already set
-            joinTime: { $ifNull: ['$joinTime', new Date()] },
+            joinTime: new Date(),
           },
         },
         { upsert: true, setDefaultsOnInsert: true }
@@ -618,22 +650,19 @@ router.get('/:id/attendance', protect, authorize('admin', 'trainer'), async (req
     if (req.user.role === 'trainer' && session.trainerId.toString() !== req.user._id.toString())
       return res.status(403).json({ success: false, message: 'Forbidden' });
 
-    // Get all participants for this batch to build a complete roster
-    const participants = await getBatchParticipants(session.workshopBatchId);
-    const participantMap = {};
-    participants.forEach(p => { participantMap[p._id.toString()] = p; });
-
     // Attendance records scoped to this specific session
     const records = await WorkshopAttendance.find({
       $or: [
         { sessionId: session._id },
         { workshopBatchId: session.workshopBatchId },
       ],
-    }).lean();
+    })
+      .populate('studentId', 'name email profilePicture')
+      .lean();
 
     const enriched = records.map(r => ({
       ...r,
-      participant: participantMap[r.studentId?.toString()] || null,
+      participant: r.studentId || null,
     }));
 
     return res.json({ success: true, records: enriched, total: enriched.length });

@@ -94,14 +94,26 @@ function buildFileOutput() {
 }
 
 async function startRecording(roomName) {
-  const info = await egressClient.startRoomCompositeEgress(roomName, { file: buildFileOutput() });
-  return info.egressId;
+  try {
+    const info = await Promise.race([
+      egressClient.startRoomCompositeEgress(roomName, { file: buildFileOutput() }),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('LiveKit egress start timed out')), 15000)),
+    ]);
+    return info?.egressId || '';
+  } catch (err) {
+    console.error('startRecording failed:', err.message);
+    return '';
+  }
 }
 
 async function stopRecording(egressId) {
   if (!egressId) return;
-  try { await egressClient.stopEgress(egressId); }
-  catch (err) { console.error('stopEgress failed →', err.message); }
+  try {
+    await Promise.race([
+      egressClient.stopEgress(egressId),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('LiveKit egress stop timed out')), 15000)),
+    ]);
+  } catch (err) { console.error('stopEgress failed →', err.message); }
 }
 
 module.exports = {

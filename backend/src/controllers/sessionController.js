@@ -183,6 +183,22 @@ const endSession = async (req, res) => {
 
     try { await stopRecording(session.egressId); } catch (_) { /* webhook still finalises */ }
 
+    if (session.egressId) {
+      try {
+        const Recording = require('../models/Recording');
+        const endedAt = new Date();
+        let durationSeconds = 0;
+        if (session.startedAt) {
+          durationSeconds = Math.round((endedAt.getTime() - new Date(session.startedAt).getTime()) / 1000);
+        }
+        await Recording.findOneAndUpdate(
+          { egressId: session.egressId },
+          { $set: { status: 'processing', endedAt, durationSeconds } },
+          { new: true }
+        );
+      } catch (_) {}
+    }
+
     session.status  = 'completed';
     session.endedAt = new Date();
     if (session.recordingStatus === 'recording') session.recordingStatus = 'processing';

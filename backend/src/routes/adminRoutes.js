@@ -5,6 +5,7 @@ const User         = require('../models/User');
 const Registration = require('../models/Registration');
 const Batch        = require('../models/Batch');
 const Session      = require('../models/Session');
+const Attendance   = require('../models/Attendance');
 const Interview    = require('../models/Interview');
 const { protect, authorize } = require('../middleware/auth');
 const mongoose = require('mongoose');

@@ -50,6 +50,7 @@ export default function TrainerLiveControls({ session }) {
         canPublish={true}                 // trainer publishes audio/video
         title={session.title || 'Live Session'}
         identityName={user?.name || 'Trainer'}
+        sessionId={session._id}
         onLeave={leave}
       />
     );

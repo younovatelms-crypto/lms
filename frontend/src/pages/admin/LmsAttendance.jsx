@@ -55,7 +55,7 @@ export default function LmsAttendance() {
     if (!d) return '—';
     const dt = new Date(d);
     if (Number.isNaN(dt.getTime())) return '—';
-    return dt.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    return dt.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true });
   };
 
   return (
