@@ -16,6 +16,8 @@ import {
   selectAllBatches,
 } from '../../features/session/batchSlice';
 
+import { todayDateInput, nowTimeInput, isPastDateTime } from '../../utils/dateTime';
+
 // Attendance comes through the EXISTING trainer slice (same thunk/selectors the
 // Trainer → Attendance page uses). No new slice, no store wiring, no extra API.
 import {
@@ -279,6 +281,13 @@ const SessionDetail = ({ mode = 'view' }) => {
   const handleSave = async (e) => {
     e.preventDefault();
     if (locked) { setErr('This session is completed and can no longer be edited.'); return; }
+
+    const today = todayDateInput();
+    if (f.date < today || (f.date === today && isPastDateTime(f.date, f.time))) {
+      setErr('Session date and time cannot be in the past.');
+      return;
+    }
+
     setBusy(true); setErr(null);
     const scheduledAt = new Date(`${f.date}T${f.time}:00`).toISOString();
     const payload = {
@@ -465,11 +474,11 @@ const SessionDetail = ({ mode = 'view' }) => {
           </div>
         </div>
 
-        <div className="sd-grid3" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12, marginBottom: 16 }}>
-          <div><FL>Date</FL><input type="date" value={f.date} onChange={set('date')} style={inputSt} disabled={locked} required /></div>
-          <div><FL>Time</FL><input type="time" value={f.time} onChange={set('time')} style={inputSt} disabled={locked} required /></div>
-          <div><FL>Duration (min)</FL><input type="number" min={15} step={5} value={f.duration} onChange={set('duration')} style={inputSt} disabled={locked} required /></div>
-        </div>
+          <div className="sd-grid3" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12, marginBottom: 16 }}>
+           <div><FL>Date</FL><input type="date" value={f.date} min={todayDateInput()} onChange={set('date')} style={inputSt} disabled={locked} required /></div>
+           <div><FL>Time</FL><input type="time" value={f.time} min={f.date === todayDateInput() ? nowTimeInput() : ''} onChange={set('time')} style={inputSt} disabled={locked} required /></div>
+           <div><FL>Duration (min)</FL><input type="number" min={15} step={5} value={f.duration} onChange={set('duration')} style={inputSt} disabled={locked} required /></div>
+         </div>
 
         <div style={{ marginBottom: 16 }}>
           <FL>Room Name (optional)</FL>

@@ -24,6 +24,18 @@ export const fetchTraineeDashboard = createAsyncThunk(
   }
 );
 
+export const fetchMyLmsSessions = createAsyncThunk(
+  'trainee/fetchMyLmsSessions',
+  async (_, { getState, rejectWithValue }) => {
+    try {
+      const { data } = await axios.get(`${API}/api/trainee/sessions`, authCfg(getState));
+      return data.sessions || [];
+    } catch (err) {
+      return rejectWithValue(errMsg(err));
+    }
+  }
+);
+
 // ── Workshop Thunks ───────────────────────────────────────────────────────────
 
 export const fetchMyWorkshopBatches = createAsyncThunk(
@@ -106,6 +118,10 @@ const traineeSlice = createSlice({
     dashboard: null,
     status: 'idle',
     error: null,
+    // LMS
+    lmsSessions: [],
+    lmsStatus: 'idle',
+    lmsError: null,
     // Workshop
     workshopBatches:      [],
     workshopSessions:     [],
@@ -135,6 +151,12 @@ const traineeSlice = createSlice({
       .addCase(fetchTraineeDashboard.pending,   (s) => { s.status = 'loading'; s.error = null; })
       .addCase(fetchTraineeDashboard.fulfilled, (s, a) => { s.status = 'succeeded'; s.dashboard = a.payload; })
       .addCase(fetchTraineeDashboard.rejected,  (s, a) => { s.status = 'failed'; s.error = a.payload; });
+
+    // LMS sessions
+    builder
+      .addCase(fetchMyLmsSessions.pending,   (s) => { s.lmsStatus = 'loading'; s.lmsError = null; })
+      .addCase(fetchMyLmsSessions.fulfilled, (s, a) => { s.lmsStatus = 'succeeded'; s.lmsSessions = a.payload; })
+      .addCase(fetchMyLmsSessions.rejected,  (s, a) => { s.lmsStatus = 'failed'; s.lmsError = a.payload; });
 
     // Workshop batches
     builder
@@ -177,6 +199,9 @@ export const { clearWorkshopLive, clearJoinError } = traineeSlice.actions;
 export const selectTraineeDashboard       = (s) => s.trainee.dashboard;
 export const selectTraineeStatus          = (s) => s.trainee.status;
 export const selectTraineeError           = (s) => s.trainee.error;
+export const selectMyLmsSessions          = (s) => s.trainee.lmsSessions;
+export const selectLmsStatus              = (s) => s.trainee.lmsStatus;
+export const selectLmsError               = (s) => s.trainee.lmsError;
 export const selectMyWorkshopBatches      = (s) => s.trainee.workshopBatches;
 export const selectMyWorkshopSessions     = (s) => s.trainee.workshopSessions;
 export const selectMyWorkshopAttendance   = (s) => s.trainee.workshopAttendance;

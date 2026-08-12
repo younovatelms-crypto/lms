@@ -118,6 +118,14 @@ router.post('/sessions', async (req, res) => {
       return res.status(400).json({ success: false, message: 'moduleId, sessionType and scheduledAt are required' });
     }
 
+    const scheduledDate = new Date(scheduledAt);
+    if (isNaN(scheduledDate.getTime())) {
+      return res.status(400).json({ success: false, message: 'Invalid scheduled date/time.' });
+    }
+    if (scheduledDate < new Date()) {
+      return res.status(400).json({ success: false, message: 'Session date and time cannot be in the past.' });
+    }
+
     let batchId = null;
     if (batch) {
       const batchDoc = await Batch.findOne({
@@ -153,6 +161,16 @@ router.put('/sessions/:id', async (req, res) => {
     allowed.forEach(k => { if (req.body[k] !== undefined) update[k] = req.body[k]; });
     // Never allow changing sessionType away from LMS
     update.sessionType = 'LMS';
+
+    if (update.scheduledAt) {
+      const scheduledDate = new Date(update.scheduledAt);
+      if (isNaN(scheduledDate.getTime())) {
+        return res.status(400).json({ success: false, message: 'Invalid scheduled date/time.' });
+      }
+      if (scheduledDate < new Date()) {
+        return res.status(400).json({ success: false, message: 'Session date and time cannot be in the past.' });
+      }
+    }
 
     const session = await Session.findOneAndUpdate(
       { _id: req.params.id, trainerId: req.user._id, ...LMS_FILTER },
@@ -197,20 +215,75 @@ router.get('/assignments', async (req, res) => {
 router.get('/students', async (req, res) => {
   try {
     const trainerId = req.user._id;
-    const workshopBatches = await WorkshopBatch.find({ trainerId })
-      .populate('students', 'name email phone profilePicture')
-      .lean();
+
+    const [workshopBatches, lmsSessions, lmsBatches] = await Promise.all([
+      WorkshopBatch.find({ trainerId })
+        .populate('students', 'name email phone profilePicture batchIds')
+        .populate('workshopId', 'title')
+        .lean(),
+
+      Session.find({ trainerId, ...LMS_FILTER })
+        .populate('batchId', 'name')
+        .populate('trainees', 'name email phone profilePicture batchIds')
+        .lean(),
+
+      Session.find({ trainerId, ...LMS_FILTER })
+        .distinct('batchId')
+        .lean(),
+    ]);
+
+    const batchIds = lmsBatches.filter(Boolean).map(b => b.batchId || b);
+
+    const batchTrainees = batchIds.length > 0
+      ? await User.find({ role: 'trainee', isActive: true, batchIds: { $in: batchIds } })
+          .select('name email phone profilePicture batchIds')
+          .lean()
+      : [];
 
     const studentMap = new Map();
+
     for (const batch of workshopBatches) {
       for (const student of (batch.students || [])) {
         if (student?._id) {
+          const existing = studentMap.get(student._id.toString()) || {};
           studentMap.set(student._id.toString(), {
+            ...existing,
             ...student,
-            batchName:     batch.batchName,
-            workshopTitle: batch.workshopId?.title || '',
+            batchName:     existing.batchName || batch.batchName,
+            workshopTitle: existing.workshopTitle || batch.workshopId?.title || '',
+            source:        'workshop',
           });
         }
+      }
+    }
+
+    for (const session of lmsSessions) {
+      for (const trainee of (session.trainees || [])) {
+        if (trainee?._id) {
+          const existing = studentMap.get(trainee._id.toString()) || {};
+          studentMap.set(trainee._id.toString(), {
+            ...existing,
+            ...trainee,
+            batchName:     existing.batchName || session.batchId?.name || '',
+            workshopTitle: existing.workshopTitle || '',
+            source:        existing.source || 'lms',
+          });
+        }
+      }
+    }
+
+    for (const trainee of batchTrainees) {
+      if (trainee?._id) {
+        const existing = studentMap.get(trainee._id.toString()) || {};
+        const batchIdArr = (trainee.batchIds || []).map(b => b.toString());
+        const batchName = existing.batchName || '';
+        studentMap.set(trainee._id.toString(), {
+          ...existing,
+          ...trainee,
+          batchName:     existing.batchName || batchName,
+          workshopTitle: existing.workshopTitle || '',
+          source:        existing.source || 'lms',
+        });
       }
     }
 
@@ -254,8 +327,93 @@ router.put('/assignments/:id/grade/:submissionId', async (req, res) => {
 router.get('/attendance/session/:sessionId', async (req, res) => {
   try {
     const records = await Attendance.find({ session: req.params.sessionId })
-      .populate('trainee', 'name email profilePicture');
+      .populate('trainee', 'name email profilePicture')
+      .populate('session', 'title scheduledAt status')
+      .populate('batch', 'name');
     return res.json({ success: true, records });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// POST /api/trainer/sessions/:id/recording/start
+const startRecordingSession = async (req, res) => {
+  try {
+    const session = await Session.findById(req.params.id);
+    if (!session) return res.status(404).json({ success: false, message: 'Session not found' });
+    if (String(session.trainerId) !== String(req.user._id)) {
+      return res.status(403).json({ success: false, message: 'Not your session' });
+    }
+    if (session.recordingStatus === 'recording') {
+      return res.status(409).json({ success: false, message: 'Recording is already in progress' });
+    }
+    const roomName = require('../services/livekitService').roomNameFor(session._id);
+    const { startRecording } = require('../services/livekitService');
+    const Recording = require('../models/Recording');
+    let egressId = '';
+    try {
+      egressId = await startRecording(roomName);
+      if (egressId) {
+        const recording = await Recording.create({
+          sessionId: session._id,
+          batchId: session.batchId,
+          trainerId: session.trainerId,
+          egressId,
+          roomName,
+          status: 'active',
+          startedAt: new Date(),
+        });
+        session.recordings.push(recording._id);
+        session.recordingStatus = 'recording';
+        session.egressId = egressId;
+        await session.save();
+        return res.json({ success: true, message: 'Recording started', session });
+      }
+    } catch (err) {
+      console.warn('Recording start failed:', err.message);
+      return res.status(500).json({ success: false, message: 'Failed to start recording: ' + err.message });
+    }
+    return res.status(500).json({ success: false, message: 'No egress ID returned' });
+  } catch (err) {
+    console.error('startRecordingSession error:', err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// POST /api/trainer/sessions/:id/recording/stop
+const stopRecordingSession = async (req, res) => {
+  try {
+    const session = await Session.findById(req.params.id);
+    if (!session) return res.status(404).json({ success: false, message: 'Session not found' });
+    if (String(session.trainerId) !== String(req.user._id)) {
+      return res.status(403).json({ success: false, message: 'Not your session' });
+    }
+    if (session.recordingStatus !== 'recording') {
+      return res.status(409).json({ success: false, message: 'No active recording to stop' });
+    }
+    const { stopRecording } = require('../services/livekitService');
+    try { await stopRecording(session.egressId); } catch (_) { /* webhook will finalise */ }
+    session.recordingStatus = 'processing';
+    await session.save();
+    return res.json({ success: true, message: 'Recording stopped and processing', session });
+  } catch (err) {
+    console.error('stopRecordingSession error:', err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+router.post('/sessions/:id/recording/start', startRecordingSession);
+router.post('/sessions/:id/recording/stop', stopRecordingSession);
+
+// GET /api/trainer/recordings — trainer's own recordings
+router.get('/recordings', async (req, res) => {
+  try {
+    const recordings = await Recording.find({ trainerId: req.user._id })
+      .populate('sessionId', 'title sessionType scheduledAt status')
+      .sort({ createdAt: -1 })
+      .limit(200)
+      .lean();
+    return res.json({ success: true, recordings });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
   }

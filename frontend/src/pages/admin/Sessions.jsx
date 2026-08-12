@@ -33,8 +33,8 @@ import {
   selectSaveStatus,
   selectSaveError,
 } from '../../features/admin/adminSessionsSlice';
+import { toLocalInput, fromLocalInput, minDateTime } from '../../utils/dateTime';
 
-// ── Status palette ─────────────────────────────────────────────────────────────
 const SC = { scheduled: '#2f6f9b', live: '#e12e2a', completed: '#16a05f', cancelled: '#657691' };
 const STATUSES = ['scheduled', 'live', 'completed', 'cancelled'];
 
@@ -45,16 +45,6 @@ const TOAST = {
   warning: { color: '#b06f00', border: '#f0d9a8', glyph: '⚠' },
   info:    { color: '#2f6f9b', border: '#bcd6ea', glyph: 'ℹ' },
 };
-
-// ── Date helpers: <input type="datetime-local"> ⇄ ISO ─────────────────────────
-const toLocalInput = (iso) => {
-  if (!iso) return '';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  const local = new Date(d.getTime() - d.getTimezoneOffset() * 60000);
-  return local.toISOString().slice(0, 16);
-};
-const fromLocalInput = (val) => (val ? new Date(val).toISOString() : '');
 
 // ── Windowed page list: [1, '…', 4, 5, 6, '…', 20] ─────────────────────────────
 function pageList(cur, total) {
@@ -224,6 +214,10 @@ export default function AdminSessions() {
     if (!f.trainerId)    return setFormError('Please assign a trainer.');
     if (!f.batchId)      return setFormError('Please choose a batch.');
     if (!f.scheduledAt)  return setFormError('Please pick a date & time.');
+
+    const scheduledDate = new Date(f.scheduledAt + ':00');
+    if (isNaN(scheduledDate.getTime())) return setFormError('Invalid date/time.');
+    if (scheduledDate < new Date()) return setFormError('Session date and time cannot be in the past.');
 
     const payload = {
       title: f.title.trim(),
@@ -540,8 +534,9 @@ export default function AdminSessions() {
 
               <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 140px', gap: 14 }}>
                 <Field label="Date & time">
-                  <input type="datetime-local" style={input} value={modal.form.scheduledAt}
-                         onChange={(e) => setField('scheduledAt', e.target.value)} />
+                   <input type="datetime-local" style={input} value={modal.form.scheduledAt}
+                          min={minDateTime()}
+                          onChange={(e) => setField('scheduledAt', e.target.value)} />
                 </Field>
                 <Field label="Duration (min)">
                   <input type="number" min={5} max={600} style={input} value={modal.form.durationMinutes}

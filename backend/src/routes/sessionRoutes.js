@@ -49,6 +49,13 @@ router.post('/', authorize('admin'), async (req, res) => {
   const { title, batchId, trainerId, scheduledAt } = req.body;
   if (!title || !batchId || !trainerId || !scheduledAt)
     return res.status(400).json({ success: false, message: 'title, batchId, trainerId, scheduledAt required' });
+
+  const scheduledDate = new Date(scheduledAt);
+  if (isNaN(scheduledDate.getTime()))
+    return res.status(400).json({ success: false, message: 'Invalid scheduled date/time.' });
+  if (scheduledDate < new Date())
+    return res.status(400).json({ success: false, message: 'Session date and time cannot be in the past.' });
+
   const session = await Session.create({ ...req.body, sessionType: 'LMS' });
   await session.populate('trainerId', 'name');
   emitToRole('trainer', 'notification', { type: 'info', message: `New session scheduled: ${session.title}` });
@@ -59,6 +66,15 @@ router.post('/', authorize('admin'), async (req, res) => {
 router.put('/:id', authorize('admin'), async (req, res) => {
   // Prevent accidentally changing sessionType away from LMS
   const update = { ...req.body, sessionType: 'LMS' };
+
+  if (update.scheduledAt) {
+    const sd = new Date(update.scheduledAt);
+    if (isNaN(sd.getTime()))
+      return res.status(400).json({ success: false, message: 'Invalid scheduled date/time.' });
+    if (sd < new Date())
+      return res.status(400).json({ success: false, message: 'Session date and time cannot be in the past.' });
+  }
+
   const session = await Session.findOneAndUpdate(
     { _id: req.params.id, ...LMS_FILTER },
     update,

@@ -16,12 +16,9 @@ import {
   isTrackReference,
 } from '@livekit/components-react';
 import { Track, RoomEvent, ConnectionState } from 'livekit-client';
-import axios from 'axios';
 import '@livekit/components-styles';
 
-const API = process.env.REACT_APP_API_BASE_URL || 'http://localhost:8080';
-
-// ── Helpers
+// ── Helpers ──────────────────────────────────────────────────────────
 const idOf = (t) => `${t?.participant?.identity ?? ''}:${t?.source ?? ''}`;
 
 const fmtTimer = (sec) => {
@@ -38,6 +35,8 @@ export default function LiveRoom({
   title = 'Live Session',
   identityName = 'You',
   sessionId = null,
+  sessionType = 'LMS',
+  authToken = null,
   onLeave,
   onSessionEnd,
 }) {
@@ -49,7 +48,9 @@ export default function LiveRoom({
   const [connectionQuality, setConnectionQuality] = useState('good');
   const [networkStatus, setNetworkStatus] = useState('connected');
   const [isFullScreen, setIsFullScreen] = useState(false);
-  const [recordingState, setRecordingState] = useState('none'); // none|recording|paused|processing
+  const [recordingState, setRecordingState] = useState('none'); // none|recording|processing
+  const [recordingLoading, setRecordingLoading] = useState(false);
+  const [recordingError, setRecordingError] = useState('');
   const [lockState, setLockState] = useState(false);
   const [chatEnabled, setChatEnabled] = useState(true);
   const [screenShareEnabled, setScreenShareEnabled] = useState(true);
@@ -82,6 +83,24 @@ export default function LiveRoom({
       setVideoDevices(devices.filter(d => d.kind === 'videoinput'));
     }).catch(() => {});
   }, []);
+
+  // Sync initial recording state from backend session
+  useEffect(() => {
+    if (!sessionId || !authToken) return;
+    const API = process.env.REACT_APP_API_BASE_URL || 'http://localhost:8080';
+    const endpoint = sessionType === 'WORKSHOP'
+      ? `${API}/api/workshop-sessions/${sessionId}`
+      : `${API}/api/trainer/sessions/${sessionId}`;
+    fetch(endpoint, { headers: { Authorization: `Bearer ${authToken}` } })
+      .then(r => r.ok ? r.json() : Promise.reject())
+      .then(data => {
+        const recStatus = data?.session?.recordingStatus || data?.recordingStatus;
+        if (recStatus === 'recording') setRecordingState('recording');
+        else if (recStatus === 'processing') setRecordingState('processing');
+        else setRecordingState('none');
+      })
+      .catch(() => {});
+  }, [sessionId, authToken, sessionType]);
 
   const toggleFullScreen = useCallback(() => {
     if (!containerRef.current) return;
@@ -121,7 +140,8 @@ export default function LiveRoom({
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <span className="font-semibold truncate text-sm sm:text-base" style={{ color: '#fff' }}>{title}</span>
           <span style={styles.timer}>{fmtTimer(meetingTimer)}</span>
-          {recordingState === 'recording' && <span style={styles.recBadge}>● REC</span>}
+          {recordingState === 'recording' && <span style={{ ...styles.recBadge, background: '#7f1d1d' }}>● REC</span>}
+          {recordingState === 'processing' && <span style={{ ...styles.recBadge, background: '#78350f', color: '#fbbf24' }}>Processing…</span>}
           <span style={styles.qualityBadge}>{connectionQuality === 'good' ? '🟢' : connectionQuality === 'fair' ? '🟡' : '🔴'}</span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -206,35 +226,83 @@ export default function LiveRoom({
                 </button>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                {isTrainer && (
-                  <>
-              <button onClick={async () => {
-                if (recordingState === 'recording') {
-                  // Pause not supported - use stop
-                  if (!sessionId) return;
-                  try {
-                    const token = localStorage.getItem('token');
-                    await axios.post(`${API}/api/workshop-sessions/${sessionId}/recording/stop`, {}, {
-                      headers: { Authorization: `Bearer ${token}` }
-                    });
-                    setRecordingState('processing');
-                  } catch (e) { console.error('Stop recording error:', e); }
-                } else {
-                  setRecordingState('recording');
-                  // Start recording is handled by backend on session start
-                  try {
-                    const token = localStorage.getItem('token');
-                    await axios.post(`${API}/api/workshop-sessions/${sessionId}/recording/start`, {}, {
-                      headers: { Authorization: `Bearer ${token}` }
-                    });
-                  } catch (e) { console.error('Start recording error:', e); }
-                }
-              }} style={styles.controlBtn} title={recordingState === 'recording' ? 'Stop Recording' : 'Start Recording'}>
-                      <i className={`ti ti-${recordingState === 'recording' ? 'player-stop' : 'circle-record'}`} style={{ fontSize: 16, color: recordingState === 'recording' ? '#ef4444' : '#fff' }} />
-                      {recordingState === 'recording' ? ' Stop' : ' Record'}
-                    </button>
-                  </>
-                )}
+              {isTrainer && (
+                <>
+                  <button
+                    onClick={async () => {
+                      setRecordingError('');
+                      if (recordingState === 'recording') {
+                        setRecordingLoading(true);
+                        try {
+                          const API = process.env.REACT_APP_API_BASE_URL || 'http://localhost:8080';
+                          const res = await fetch(`${API}/api/trainer/sessions/${sessionId}/recording/stop`, {
+                            method: 'POST',
+                            headers: { Authorization: `Bearer ${authToken}` },
+                          });
+                          const data = await res.json().catch(() => ({}));
+                          if (res.ok && data.success) {
+                            setRecordingState('processing');
+                          } else {
+                            setRecordingError(data.message || 'Failed to stop recording');
+                            setRecordingState('recording');
+                          }
+                        } catch (_) {
+                          setRecordingError('Network error while stopping recording');
+                        } finally {
+                          setRecordingLoading(false);
+                        }
+                      } else if (recordingState === 'none') {
+                        setRecordingLoading(true);
+                        try {
+                          const API = process.env.REACT_APP_API_BASE_URL || 'http://localhost:8080';
+                          const res = await fetch(`${API}/api/trainer/sessions/${sessionId}/recording/start`, {
+                            method: 'POST',
+                            headers: { Authorization: `Bearer ${authToken}` },
+                          });
+                          const data = await res.json().catch(() => ({}));
+                          if (res.ok && data.success) {
+                            setRecordingState('recording');
+                          } else {
+                            setRecordingError(data.message || 'Failed to start recording');
+                          }
+                        } catch (_) {
+                          setRecordingError('Network error while starting recording');
+                        } finally {
+                          setRecordingLoading(false);
+                        }
+                      }
+                    }}
+                    disabled={recordingLoading || recordingState === 'processing'}
+                    style={{
+                      ...styles.controlBtn,
+                      background: recordingState === 'recording' ? '#7f1d1d' : '#1f2937',
+                      color: recordingState === 'recording' ? '#fecaca' : '#fff',
+                    }}
+                    title={
+                      recordingState === 'recording' ? 'Stop Recording' :
+                      recordingState === 'processing' ? 'Processing…' :
+                      'Start Recording'
+                    }
+                  >
+                    <i
+                      className={`ti ti-${recordingState === 'recording' ? 'player-stop' : 'circle-record'}`}
+                      style={{ fontSize: 16, color: recordingState === 'recording' ? '#ef4444' : '#fff' }}
+                    />
+                    <span>
+                      {recordingLoading ? 'Working…' :
+                       recordingState === 'recording' ? 'Stop Recording' :
+                       recordingState === 'processing' ? 'Processing…' :
+                       'Start Recording'}
+                    </span>
+                  </button>
+                  {recordingState === 'processing' && (
+                    <span style={{ fontSize: 11, color: '#fbbf24', fontWeight: 600 }}>Processing…</span>
+                  )}
+                  {recordingError && (
+                    <span style={{ fontSize: 11, color: '#ef4444', fontWeight: 600 }}>{recordingError}</span>
+                  )}
+                </>
+              )}
               </div>
             </div>
           </div>

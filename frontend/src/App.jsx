@@ -35,6 +35,7 @@ import AdminTrainers     from './pages/admin/Trainers';
 import AdminBatches      from './pages/admin/Batches';
 import AdminSessions     from './pages/admin/Sessions';
 import AdminLmsAttendance from './pages/admin/LmsAttendance';
+import AdminRecordings   from './pages/admin/Recordings';
 import AdminLmsContent   from './pages/admin/LmsContent';
 import AdminAssignments  from './pages/admin/Assignments';
 import AdminRegistrations from './pages/admin/Registrations';
@@ -78,6 +79,7 @@ import WhatsAppButton from "./pages/WhatsAppButton";
 import TrainerDashboard  from './pages/trainer/Dashboard';
 import TrainerSessions   from './pages/trainer/Sessions';
 import TrainerAttendance from './pages/trainer/Attendance';
+import TrainerRecordings from './pages/trainer/Recordings';
 import TrainerAssignments from './pages/trainer/Assignments';
 import TrainerSettings from './pages/trainer/Settings';
 import SessionDetail from './pages/trainer/SessionDetail';
@@ -93,6 +95,7 @@ import WorkshopCertificates from './pages/trainer/WorkshopCertificates';
 
 import TraineeDashboard  from './pages/trainee/Dashboard';
 import TraineeSessions   from './pages/trainee/Sessions';
+import TraineeAttendance from './pages/trainee/TraineeAttendance';
 import TraineeAssignments from './pages/trainee/Assignments';
 import TraineeSettings from './pages/trainee/Settings';
 import Trainee_Courses from './pages/trainee/Trainee_Courses';
@@ -181,6 +184,7 @@ function App() {
 
             <Route path="sessions"      element={<AdminSessions />} />
             <Route path="attendance"    element={<AdminLmsAttendance />} />
+            <Route path="recordings"    element={<AdminRecordings />} />
             <Route path="lms"           element={<AdminLmsContent />} />
             <Route path="assignments"  element={<AdminAssignments />} />
             <Route path="registrations" element={<AdminRegistrations />} />
@@ -210,6 +214,7 @@ function App() {
               <Route path="batches"       element={<TrainerBatches />} />
             <Route path="sessions"    element={<TrainerSessions />} />
             <Route path="attendance"  element={<TrainerAttendance />} />
+            <Route path="recordings"  element={<TrainerRecordings />} />
             <Route path="assignments" element={<TrainerAssignments />} />
             <Route path="settings"     element={<TrainerSettings />} />
             <Route path="sessions/new"      element={<SessionDetail mode="create" />} />
@@ -233,6 +238,7 @@ function App() {
           <Route path="/trainee" element={<TraineeLayout />}>
             <Route path="dashboard"   element={<TraineeDashboard />} />
             <Route path="sessions"    element={<TraineeSessions />} />
+            <Route path="attendance"  element={<TraineeAttendance />} />
             <Route path="assignments" element={<TraineeAssignments />} />
             <Route path="feedback" element={<TraineeWorkshopFeedback />} />
             <Route path="settings"    element={<TraineeSettings />} />

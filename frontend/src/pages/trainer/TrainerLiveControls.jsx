@@ -21,6 +21,7 @@ export default function TrainerLiveControls({ session }) {
   const startError  = useSelector(selectStartError);
   const connection  = useSelector(selectTrainerConnection); // { id, token, url, roomName, role }
   const user        = useSelector((s) => s.auth?.user) || {};
+  const authToken   = useSelector((s) => s.auth?.token) || '';
   const [entering, setEntering] = useState(false);
 
   const isLive = session.status === 'live';
@@ -51,7 +52,11 @@ export default function TrainerLiveControls({ session }) {
         title={session.title || 'Live Session'}
         identityName={user?.name || 'Trainer'}
         sessionId={session._id}
+        sessionType={session.sessionType || 'LMS'}
+        authToken={authToken}
+        isTrainer={true}
         onLeave={leave}
+        onSessionEnd={end}
       />
     );
   }

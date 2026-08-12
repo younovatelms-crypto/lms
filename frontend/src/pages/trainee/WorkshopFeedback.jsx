@@ -27,17 +27,28 @@ function StarInput({ rating, onChange }) {
   );
 }
 
+function getWorkshopIdForSession(session, fallbackBatches) {
+  if (session?.workshopBatchId?.workshopId?._id) {
+    return session.workshopBatchId.workshopId._id;
+  }
+  if (session?.workshopBatchId && fallbackBatches?.length) {
+    const batch = fallbackBatches.find(b => String(b._id) === String(session.workshopBatchId));
+    if (batch?.workshopId?._id) return batch.workshopId._id;
+  }
+  const first = fallbackBatches?.find(b => b.workshopId?._id);
+  return first?.workshopId?._id || '';
+}
+
 export default function TraineeWorkshopFeedback() {
   const token = useSelector(s => s.auth?.token || '');
-  const user = useSelector(s => s.auth?.user) || {};
   const [workshops, setWorkshops] = useState([]);
-  const [sessions, setSessions] = useState([]);
   const [completedSessions, setCompletedSessions] = useState([]);
   const [selectedSession, setSelectedSession] = useState('');
   const [feedback, setFeedback] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
   const [form, setForm] = useState({
     overallRating: 0,
     trainerRating: 0,
@@ -51,21 +62,22 @@ export default function TraineeWorkshopFeedback() {
   useEffect(() => {
     const fetchData = async () => {
       try {
+        setLoading(true);
+        setError('');
         const headers = { Authorization: `Bearer ${token}` };
         const wsRes = await axios.get(`${API}/api/trainee/workshop-batches`, { headers });
         const batches = wsRes.data?.batches || [];
         setWorkshops(batches);
 
-        // Fetch completed workshop sessions
         const sessRes = await axios.get(`${API}/api/trainee/workshop-sessions?status=completed`, { headers });
         const allSessions = sessRes.data?.sessions || [];
-        setSessions(allSessions);
-
-        // Filter to completed sessions
-        const completed = allSessions.filter(s => s.status === 'completed');
+        const completed = allSessions.filter(s => String(s.status).toLowerCase() === 'completed');
         setCompletedSessions(completed);
 
-        // Check if any feedback already exists
+        if (completed.length > 0 && !selectedSession) {
+          setSelectedSession(completed[0]._id);
+        }
+
         if (completed.length > 0) {
           const fbRes = await axios.get(`${API}/api/trainee/workshop-feedback`, { headers }).catch(() => ({ data: { feedback: [] } }));
           const existing = fbRes.data?.feedback || [];
@@ -76,6 +88,9 @@ export default function TraineeWorkshopFeedback() {
         }
       } catch (err) {
         console.error('Failed to load workshop data:', err);
+        setError(err.response?.data?.message || 'Failed to load workshop data. Please try again.');
+      } finally {
+        setLoading(false);
       }
     };
     if (token) fetchData();
@@ -92,9 +107,13 @@ export default function TraineeWorkshopFeedback() {
 
     try {
       const headers = { Authorization: `Bearer ${token}` };
+      const sessionId = selectedSession || completedSessions[0]?._id;
+      const session = completedSessions.find(s => String(s._id) === String(sessionId));
+      const resolvedWorkshopId = getWorkshopIdForSession(session, workshops);
+
       const payload = {
-        sessionId: selectedSession || completedSessions[0]?._id,
-        workshopId: workshops.find(w => w.workshopId?._id)?.workshopId?._id || '',
+        sessionId,
+        workshopId: resolvedWorkshopId,
         overallRating: form.overallRating,
         trainerRating: form.trainerRating,
         contentRating: form.contentRating,
@@ -103,9 +122,10 @@ export default function TraineeWorkshopFeedback() {
         comment: form.comment,
         suggestions: form.suggestions,
       };
-      await axios.post(`${API}/api/trainee/workshop-feedback`, payload, { headers });
+
+      const res = await axios.post(`${API}/api/trainee/workshop-feedback`, payload, { headers });
       setSubmitted(true);
-      setFeedback(form);
+      setFeedback(res.data?.feedback || { ...form, _id: 'temp' });
     } catch (err) {
       if (err.response?.status === 409) {
         setError('You have already submitted feedback for this workshop.');
@@ -117,6 +137,28 @@ export default function TraineeWorkshopFeedback() {
       setSubmitting(false);
     }
   };
+
+  if (loading) {
+    return (
+      <div style={S.page}>
+        <div style={{ textAlign: 'center', padding: 60 }}>
+          <div style={{ fontSize: 14, color: '#64748B' }}>Loading your workshop sessions…</div>
+        </div>
+      </div>
+    );
+  }
+
+  if (error && completedSessions.length === 0 && !submitted) {
+    return (
+      <div style={S.page}>
+        <div style={{ textAlign: 'center', padding: 60 }}>
+          <div style={{ fontSize: 48, marginBottom: 16 }}>⚠️</div>
+          <h2 style={{ color: '#0F172A', fontWeight: 700 }}>Unable to Load Sessions</h2>
+          <p style={{ color: '#64748B', marginTop: 8 }}>{error}</p>
+        </div>
+      </div>
+    );
+  }
 
   if (completedSessions.length === 0 && !submitted) {
     return (
@@ -133,6 +175,12 @@ export default function TraineeWorkshopFeedback() {
   }
 
   if (submitted && feedback) {
+    const overallRating = feedback.overallRating || feedback.rating || 0;
+    const trainerRating = feedback.trainerRating || 0;
+    const contentRating = feedback.contentRating || 0;
+    const audioRating = feedback.audioRating || 0;
+    const videoRating = feedback.videoRating || 0;
+
     return (
       <div style={S.page}>
         <div style={{ ...S.card, padding: 32, maxWidth: 600, margin: '40px auto', textAlign: 'center' }}>
@@ -144,11 +192,11 @@ export default function TraineeWorkshopFeedback() {
           <div style={{ background: '#F0FDF4', borderRadius: 12, padding: 16, marginBottom: 16 }}>
             <div style={{ fontWeight: 600, color: '#065F46', marginBottom: 8 }}>Your Ratings</div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, fontSize: 14 }}>
-              <div>Overall: {'★'.repeat(feedback.overallRating || 0)}{'☆'.repeat(5 - (feedback.overallRating || 0))}</div>
-              <div>Trainer: {'★'.repeat(feedback.trainerRating || 0)}{'☆'.repeat(5 - (feedback.trainerRating || 0))}</div>
-              <div>Content: {'★'.repeat(feedback.contentRating || 0)}{'☆'.repeat(5 - (feedback.contentRating || 0))}</div>
-              <div>Audio: {'★'.repeat(feedback.audioRating || 0)}{'☆'.repeat(5 - (feedback.audioRating || 0))}</div>
-              <div>Video: {'★'.repeat(feedback.videoRating || 0)}{'☆'.repeat(5 - (feedback.videoRating || 0))}</div>
+              <div>Overall: {'★'.repeat(overallRating)}{'☆'.repeat(5 - overallRating)}</div>
+              <div>Trainer: {'★'.repeat(trainerRating)}{'☆'.repeat(5 - trainerRating)}</div>
+              <div>Content: {'★'.repeat(contentRating)}{'☆'.repeat(5 - contentRating)}</div>
+              <div>Audio: {'★'.repeat(audioRating)}{'☆'.repeat(5 - audioRating)}</div>
+              <div>Video: {'★'.repeat(videoRating)}{'☆'.repeat(5 - videoRating)}</div>
             </div>
           </div>
           {feedback.comment && (

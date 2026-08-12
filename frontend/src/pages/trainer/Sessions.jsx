@@ -33,6 +33,8 @@ import {
   selectCoursesError,
 } from '../../features/admin/courseSlice';
 
+import { fmtDateTime, todayDateInput, nowTimeInput, isPastDateTime } from '../../utils/dateTime';
+
 // ═══════════════════════════════════════════════════════════════════════════════
 // CONSTANTS
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -96,13 +98,6 @@ const isEditableDay = (day) => {
 const isLive = (s) => s.status === 'live' || s.status === 'ongoing';
 
 const rawDate = (s) => s.scheduledAt || s.date || s.startTime;
-
-const fmtTime = (raw) => {
-  if (!raw) return '';
-  const d = new Date(raw);
-  if (isNaN(d)) return '';
-  return d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
-};
 
 // Resolve the session type (S1..S5) from explicit field or the title text.
 const sessTypeOf = (s) =>
@@ -370,7 +365,7 @@ const SessionDayModal = ({ day, sessions, onClose, onScheduleHere }) => {
 
                 {/* Meta */}
                 <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: '0.76rem', color: '#475569', marginBottom: 10 }}>
-                  <span>🕒 {fmtTime(rawDate(s)) || '—'}{s.durationMinutes ? ` · ${s.durationMinutes} min` : ''}</span>
+                  <span>🕒 {fmtDateTime(rawDate(s)) || '—'}{s.durationMinutes ? ` · ${s.durationMinutes} min` : ''}</span>
                   <span>👥 {batch}</span>
                   {s.roomName ? <span>📍 {s.roomName}</span> : null}
                 </div>
@@ -546,7 +541,7 @@ const SessionCalendar = ({ sessions, calDate, onPrev, onNext, selectedDate, onSe
                       }}>
                         {!live && <span style={{ width: 6, height: 6, borderRadius: '50%', background: c, flexShrink: 0 }} />}
                         <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                          {live ? 'LIVE NOW' : `${fmtTime(rawDate(s))} ${chipLabel(s)}`.trim()}
+                          {live ? 'LIVE NOW' : `${fmtDateTime(rawDate(s))} ${chipLabel(s)}`.trim()}
                         </span>
                       </div>
                     );
@@ -598,7 +593,7 @@ const CreateSessionForm = ({ batches, courses, onCreated, presetDate }) => {
   const createStatus = useSelector(selectCreateStatus);
   const createError  = useSelector(selectCreateError);
 
-  const minDate = toDateInput(new Date());     // cannot schedule before today
+  const minDate = todayDateInput();     // cannot schedule before today
 
   // ── Form state ─────────────────────────────────────────────────────────────
   const [batchObj,   setBatchObj]   = useState(null);
@@ -612,6 +607,8 @@ const CreateSessionForm = ({ batches, courses, onCreated, presetDate }) => {
   const [duration,   setDuration]   = useState(60);
   const [recLink,    setRecLink]    = useState('');
   const [desc,       setDesc]       = useState('');
+
+  const minTime = useMemo(() => date === minDate ? nowTimeInput() : '', [date, minDate]);
   const [showOk,     setShowOk]     = useState(false);
 
   // ── Derived curriculum slices (memoised) ─────────────────────────────────────
@@ -654,12 +651,14 @@ const CreateSessionForm = ({ batches, courses, onCreated, presetDate }) => {
   useEffect(() => { if (trimesters.length === 1) setTrimCode(trimesters[0].code || `T${trimesters[0].trimesterNumber}`); }, [trimesters]);
   useEffect(() => { if (months.length === 1) setMonthIdSel(months[0]._id); }, [months]);
 
-  const isPastDate = date < minDate;
-  const ready = batchObj && course && trimester && month && subject && !isPastDate;
+  const isPast = isPastDateTime(date, time);
+  const ready = batchObj && course && trimester && month && subject && !isPast;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!ready) return;
+
+    if (isPastDateTime(date, time)) return;
 
     const scheduledAt = new Date(`${date}T${time}:00`).toISOString();
 
@@ -803,7 +802,7 @@ const CreateSessionForm = ({ batches, courses, onCreated, presetDate }) => {
         </div>
         <div>
           <FL>Time</FL>
-          <input type="time" value={time} onChange={e => setTime(e.target.value)} style={inputSt} required />
+          <input type="time" value={time} min={minTime} onChange={e => setTime(e.target.value)} style={inputSt} required />
         </div>
         <div>
           <FL>Duration (min)</FL>
@@ -834,8 +833,8 @@ const CreateSessionForm = ({ batches, courses, onCreated, presetDate }) => {
         />
       </div>
 
-      {isPastDate && (
-        <ErrBox msg="You can only schedule sessions for today or a future date." />
+      {isPast && (
+        <ErrBox msg="You can only schedule sessions for today or a future date and time." />
       )}
       <ErrBox msg={createError} />
       <OkBox  msg={showOk ? 'Session scheduled successfully!' : null} />
@@ -1018,11 +1017,6 @@ const Pagination = ({ page, pageCount, onChange }) => {
 
 const PAGE_SIZE = 8;
 
-const fmtDateShort = (raw) => {
-  const d = new Date(raw);
-  return isNaN(d) ? '—' : d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
-};
-
 const RowActions = ({ s, onView, onEdit, onDelete, deleting }) => {
   // A completed session is locked: View stays, but Edit + Delete are disabled.
   const locked = (s.status || '').toLowerCase() === 'completed';
@@ -1112,8 +1106,8 @@ const SessionTable = ({ sessions, onView, onEdit, onCreate, onDelete, deletingId
             <table className="ts-tbl" style={{ width: '100%', borderCollapse: 'collapse', minWidth: 640 }}>
               <thead>
                 <tr>
-                  {['Session', 'Batch', 'Date', 'Time', 'Status', ''].map((h, i) => (
-                    <th key={i} style={{ textAlign: i === 5 ? 'right' : 'left', fontSize: '0.68rem', fontWeight: 700, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.5px', padding: '0 12px 10px', borderBottom: '1px solid #eef2f7', whiteSpace: 'nowrap' }}>{h}</th>
+                  {['Session', 'Batch', 'Scheduled', 'Status', ''].map((h, i) => (
+                    <th key={i} style={{ textAlign: i === 4 ? 'right' : 'left', fontSize: '0.68rem', fontWeight: 700, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.5px', padding: '0 12px 10px', borderBottom: '1px solid #eef2f7', whiteSpace: 'nowrap' }}>{h}</th>
                   ))}
                 </tr>
               </thead>
@@ -1137,8 +1131,7 @@ const SessionTable = ({ sessions, onView, onEdit, onCreate, onDelete, deletingId
                         </div>
                       </td>
                       <td style={{ padding: '12px', fontSize: '0.8rem', color: '#475569', whiteSpace: 'nowrap' }}>{s.batchId?.name || s.batchName || s.batch || '—'}</td>
-                      <td style={{ padding: '12px', fontSize: '0.8rem', color: '#475569', whiteSpace: 'nowrap' }}>{fmtDateShort(rawDate(s))}</td>
-                      <td style={{ padding: '12px', fontSize: '0.8rem', color: '#475569', whiteSpace: 'nowrap' }}>{fmtTime(rawDate(s)) || '—'}{s.durationMinutes ? ` · ${s.durationMinutes}m` : ''}</td>
+                      <td style={{ padding: '12px', fontSize: '0.8rem', color: '#475569', whiteSpace: 'nowrap' }}>{fmtDateTime(rawDate(s))}</td>
                       <td style={{ padding: '12px' }}><StatusPill status={s.status} /></td>
                       <td style={{ padding: '12px' }}><RowActions s={s} onView={onView} onEdit={onEdit} onDelete={onDelete} deleting={deletingId === s._id} /></td>
                     </tr>
@@ -1167,8 +1160,7 @@ const SessionTable = ({ sessions, onView, onEdit, onCreate, onDelete, deletingId
                   ) : null}
                   <div style={{ fontSize: '0.74rem', color: '#475569', marginBottom: 10, display: 'flex', gap: 12, flexWrap: 'wrap' }}>
                     <span>👥 {s.batchId?.name || s.batchName || s.batch || '—'}</span>
-                    <span>📅 {fmtDateShort(rawDate(s))}</span>
-                    <span>🕒 {fmtTime(rawDate(s)) || '—'}</span>
+                    <span>📅 {fmtDateTime(rawDate(s))}</span>
                   </div>
                   <RowActions s={s} onView={onView} onEdit={onEdit} onDelete={onDelete} deleting={deletingId === s._id} />
                 </div>

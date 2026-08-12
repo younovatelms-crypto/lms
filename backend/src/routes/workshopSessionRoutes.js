@@ -546,16 +546,13 @@ router.get('/:id/participants', protect, authorize('admin', 'trainer'), async (r
     if (req.user.role === 'trainer' && session.trainerId.toString() !== req.user._id.toString())
       return res.status(403).json({ success: false, message: 'Forbidden' });
 
-    const participants = await getBatchParticipants(session.workshopBatchId);
+    const batch = await WorkshopBatch.findById(session.workshopBatchId)
+      .populate('registrationIds', 'fullName email phone registrationStatus userId')
+      .lean();
+    const registrations = batch?.registrationIds || [];
 
-    // Attendance is keyed by (sessionId + participantId) in WorkshopAttendance
-    // using sessionId field (added below). Fall back to workshopBatchId scope.
-    const attendanceRecords = await WorkshopAttendance.find({
-      $or: [
-        { sessionId: session._id },
-        { workshopBatchId: session.workshopBatchId },
-      ],
-    }).lean();
+    // Attendance records scoped to this specific session
+    const attendanceRecords = await WorkshopAttendance.find({ sessionId: session._id }).lean();
 
     const attMap = {};
     attendanceRecords.forEach(a => {
@@ -563,14 +560,22 @@ router.get('/:id/participants', protect, authorize('admin', 'trainer'), async (r
       if (key) attMap[key] = a;
     });
 
-    const result = participants.map(p => ({
-      _id:                p._id,
-      fullName:           p.fullName,
-      email:              p.email,
-      phone:              p.phone,
-      registrationStatus: p.registrationStatus,
-      attendance:         attMap[p._id.toString()] || null,
-    }));
+    // Build participant list: prefer matching by userId (User ObjectId) so attendance
+    // keyed by studentId aligns correctly. Fall back to registration _id if userId
+    // is not set yet (e.g., public registration without a User account).
+    const result = registrations.map(p => {
+      const userId = p.userId?._id || p.userId;
+      const matchKey = userId ? userId.toString() : p._id.toString();
+      return {
+        _id:                p._id,
+        fullName:           p.fullName,
+        email:              p.email,
+        phone:              p.phone,
+        registrationStatus: p.registrationStatus,
+        userId:             userId,
+        attendance:         attMap[matchKey] || null,
+      };
+    });
 
     return res.json({ success: true, participants: result, total: result.length });
   } catch (err) {

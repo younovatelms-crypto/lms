@@ -103,7 +103,7 @@ export const fetchCurrentUser = createAsyncThunk(
         `${API}/api/auth/me`,
         authHeader(token)
       );
-      return data.user;
+      return { user: data.user, role: data.role };
     } catch (err) {
       return rejectWithValue(
         err.response?.data?.message || 'Session expired.'
@@ -242,6 +242,7 @@ const bootToken = readToken(); // [FIX 2] sanitized read — never "undefined"/"
 
 const initialState = {
   user:            null,
+  role:            null,
   token:           bootToken,
   isAuthenticated: !!bootToken,
   status:          'idle',  // 'idle' | 'loading'
@@ -304,6 +305,7 @@ const authSlice = createSlice({
       .addCase(login.fulfilled, (state, action) => {
         state.status          = 'idle';
         state.user            = action.payload.user;
+        state.role            = action.payload.role;
         state.token           = action.payload.accessToken;
         state.isAuthenticated = true;
       })
@@ -319,7 +321,8 @@ const authSlice = createSlice({
       })
       .addCase(fetchCurrentUser.fulfilled, (state, action) => {
         state.status          = 'idle';
-        state.user            = action.payload;
+        state.user            = action.payload.user;
+        state.role            = action.payload.role;
         state.isAuthenticated = true;
       })
       .addCase(fetchCurrentUser.rejected, (state) => {

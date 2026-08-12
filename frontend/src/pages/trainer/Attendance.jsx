@@ -44,7 +44,7 @@ const fmtSession = (s) => {
   if (!s) return '';
   const d  = s.scheduledAt ? new Date(s.scheduledAt) : null;
   const dt = d ? d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) +
-                 ' · ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
+                 ' · ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true }) : '';
   const mod = s.moduleId || s.lmsModuleId || s.title || 'Session';
   const bat = s.batchId?.name || '';
   return [mod, bat, dt].filter(Boolean).join(' · ');
@@ -276,15 +276,21 @@ const TrainerAttendance = () => {
 
   const sessionStudents = useMemo(() => {
     const q = query.trim().toLowerCase();
+    const sessionTraineeIds = new Set(
+      (selectedSession?.trainees || [])
+        .map(t => String(t._id || t))
+    );
     return students
       .filter(st => {
-        const bid = st.batchId?._id || st.batchId;
-        if (sessionBatchId && bid !== sessionBatchId) return false;
+        const batchIds = (st.batchIds || []).map(b => String(b._id || b));
+        const inBatch = sessionBatchId ? batchIds.includes(String(sessionBatchId)) : true;
+        const inSession = sessionTraineeIds.size > 0 ? sessionTraineeIds.has(String(st._id)) : true;
+        if (!inBatch && !inSession) return false;
         if (!q) return true;
         return `${st.name || ''} ${st.email || ''}`.toLowerCase().includes(q);
       })
       .map(st => ({ ...st, _pct: st.attendance ?? st.averageAttendance ?? 0 }));
-  }, [students, sessionBatchId, query]);
+  }, [students, sessionBatchId, query, selectedSession]);
 
   const effMark = (id) => marks[id] || 'P';
 
