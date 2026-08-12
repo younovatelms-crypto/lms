@@ -4,7 +4,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import TraineeLiveSession from '../../features/session/TraineeLiveSession';
 import {
-  fetchSessions, joinSession, leaveSession, clearConnection,
+  joinSession, leaveSession, clearConnection,
   selectSessions, selectSessionsStatus, selectSessionsError,
   selectJoinStatus, selectJoinError,
 } from '../../features/sessions/sessionsSlice';
@@ -15,6 +15,10 @@ import {
   selectTraineeLiveConnection,
   selectJoinStatus  as selectWsJoinStatus,
   selectJoinError   as selectWsJoinError,
+  fetchMyLmsSessions,
+  selectMyLmsSessions,
+  selectLmsStatus,
+  selectLmsError,
 } from '../../features/trainee/traineeSlice';
 import LiveRoom from '../../components/live/LiveRoom';
 
@@ -120,9 +124,9 @@ export default function TraineeSessions() {
   const [joiningId, setJoiningId] = useState(null);
 
   // LMS
-  const lmsSessions   = useSelector(selectSessions);
-  const lmsStatus     = useSelector(selectSessionsStatus);
-  const lmsError      = useSelector(selectSessionsError);
+  const lmsSessions   = useSelector(selectMyLmsSessions);
+  const lmsStatus     = useSelector(selectLmsStatus);
+  const lmsError      = useSelector(selectLmsError);
   const lmsJoinStatus = useSelector(selectJoinStatus);
   const lmsJoinError  = useSelector(selectJoinError);
 
@@ -133,7 +137,7 @@ export default function TraineeSessions() {
   const wsJoinError  = useSelector(selectWsJoinError);
 
   const load = useCallback(() => {
-    dispatch(fetchSessions());
+    dispatch(fetchMyLmsSessions());
     dispatch(fetchMyWorkshopSessions());
   }, [dispatch]);
 

@@ -1,5 +1,6 @@
 'use strict';
 const express    = require('express');
+const mongoose   = require('mongoose');
 const Session    = require('../models/Session');
 const Attendance = require('../models/Attendance');
 const Assignment = require('../models/Assignment');
@@ -172,7 +173,7 @@ router.post('/sessions/:id/join', async (req, res) => {
       if (!att) {
         att = new Attendance({ session: session._id, trainee: req.user._id, batch: session.batchId });
       }
-      att.joinedAt = now;
+      if (!att.joinedAt) att.joinedAt = now;
       const { status } = classifyAttendance({ session, joinedAt: att.joinedAt, leftAt: null });
       att.status = status; att.source = 'self'; att.markedAt = now;
       if (session.batchId && !att.batch) att.batch = session.batchId;
@@ -203,8 +204,7 @@ router.post('/sessions/:id/attendance/leave', async (req, res) => {
     }
     att.leftAt = now;
     const { status, attendedSeconds } = classifyAttendance({ session, joinedAt: att.joinedAt || now, leftAt: now });
-    att.attendedSeconds = (att.attendedSeconds || 0) + attendedSeconds;
-    att.status = status; att.source = 'self'; att.markedAt = now;
+    att.status = status; att.attendedSeconds = attendedSeconds; att.source = 'self'; att.markedAt = now;
     if (session.batchId && !att.batch) att.batch = session.batchId;
     await att.save();
 
@@ -401,6 +401,8 @@ router.get('/workshop-attendance', async (req, res) => {
   try {
     const records = await WorkshopAttendance.find({ studentId: req.user._id })
       .populate({ path: 'sessionId', select: 'title scheduledAt durationMinutes' })
+      .populate({ path: 'workshopId', select: 'title date mode' })
+      .populate({ path: 'workshopBatchId', select: 'batchName' })
       .sort({ createdAt: -1 }).lean();
     const total = records.length;
     const present = records.filter(r => r.attendanceStatus === 'Present' || r.attendanceStatus === 'Late').length;
@@ -428,25 +430,27 @@ router.get('/workshop-certificates', async (req, res) => {
 
 // POST /api/trainee/workshop-feedback
 // Submit feedback for a completed workshop session
-// One submission per trainee per session (enforced by unique index)
+// One submission per trainee per workshop (enforced by unique index)
 router.post('/workshop-feedback', async (req, res) => {
   try {
     const { sessionId, workshopId, overallRating, trainerRating, contentRating, audioRating, videoRating, comment, suggestions } = req.body;
 
-    if (!sessionId) {
-      return res.status(400).json({ success: false, message: 'sessionId is required' });
-    }
-
+    // Validate session exists and is completed
     const session = await Session.findOne({ _id: sessionId, sessionType: 'WORKSHOP' }).lean();
     if (!session) return res.status(404).json({ success: false, message: 'Session not found' });
     if (session.status !== 'completed') {
       return res.status(400).json({ success: false, message: 'Feedback can only be submitted after session completion' });
     }
 
-    const batch = await WorkshopBatch.findById(session.workshopBatchId).select('workshopId students').lean();
+    const batch = await WorkshopBatch.findById(session.workshopBatchId).lean();
     if (!batch) return res.status(404).json({ success: false, message: 'Batch not found' });
     const isStudent = (batch.students || []).some(s => s.toString() === req.user._id.toString());
     if (!isStudent) return res.status(403).json({ success: false, message: 'You are not a participant of this session' });
+
+    const resolvedWorkshopId = batch.workshopId || workshopId;
+    if (!resolvedWorkshopId) {
+      return res.status(400).json({ success: false, message: 'Cannot determine workshop for this session' });
+    }
 
     const WorkshopFeedback = mongoose.models.WorkshopFeedback || require('../models/WorkshopModels').WorkshopFeedback;
     const existing = await WorkshopFeedback.findOne({ sessionId, studentId: req.user._id });
@@ -454,14 +458,16 @@ router.post('/workshop-feedback', async (req, res) => {
 
     const { WorkshopFeedback: FeedbackModel } = require('../models/WorkshopModels');
 
-    const resolvedWorkshopId = workshopId || batch?.workshopId || session.workshopBatchId;
+    if (!overallRating || overallRating < 1 || overallRating > 5) {
+      return res.status(400).json({ success: false, message: 'Overall rating must be between 1 and 5' });
+    }
 
     const feedback = await FeedbackModel.create({
       workshopId: resolvedWorkshopId,
       sessionId,
       studentId: req.user._id,
       trainerId: session.trainerId,
-      rating: overallRating || 0,
+      rating: overallRating,
       trainerRating: trainerRating || 0,
       contentRating: contentRating || 0,
       audioRating: audioRating || 0,
@@ -473,7 +479,7 @@ router.post('/workshop-feedback', async (req, res) => {
     return res.status(201).json({ success: true, feedback });
   } catch (err) {
     if (err.code === 11000) {
-      return res.status(409).json({ success: false, message: 'You have already submitted feedback for this session' });
+      return res.status(409).json({ success: false, message: 'You have already submitted feedback for this workshop' });
     }
     return res.status(500).json({ success: false, message: err.message });
   }
@@ -486,8 +492,6 @@ router.get('/workshop-feedback', async (req, res) => {
     const { WorkshopFeedback } = require('../models/WorkshopModels');
     const feedback = await WorkshopFeedback.find({ studentId: req.user._id })
       .populate('workshopId', 'title date')
-      .populate('sessionId', 'title scheduledAt status')
-      .populate('trainerId', 'name email')
       .sort({ createdAt: -1 }).lean();
     return res.json({ success: true, feedback });
   } catch (err) {

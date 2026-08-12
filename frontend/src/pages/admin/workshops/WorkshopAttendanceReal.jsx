@@ -80,7 +80,7 @@ export default function WorkshopAttendanceReal() {
     const q = search.trim().toLowerCase();
     return attendance.filter(r => {
       const p = r.participant || {};
-      const name = (p.fullName || '').toLowerCase();
+      const name = (p.name || '').toLowerCase();
       const email = (p.email || '').toLowerCase();
       const sessTitle = (r.sessionTitle || '').toLowerCase();
       const matchQ = !q || name.includes(q) || email.includes(q) || sessTitle.includes(q);
@@ -166,11 +166,11 @@ export default function WorkshopAttendanceReal() {
                 const [bg, fg, label] = getAttBadge(r);
                 return (
                   <tr key={r._id || i} style={{ background: i % 2 ? '#FAFAFA' : '#fff' }}>
-                    <td style={S.td}><span style={{ fontWeight: 700, color: '#0F172A' }}>{p.fullName || '—'}</span></td>
+                    <td style={S.td}><span style={{ fontWeight: 700, color: '#0F172A' }}>{p.name || '—'}</span></td>
                     <td style={S.td}>{p.email || '—'}</td>
                     <td style={S.td}>{r.sessionTitle || '—'}</td>
-                    <td style={S.td}>{r.joinTime ? new Date(r.joinTime).toLocaleTimeString() : '—'}</td>
-                    <td style={S.td}>{r.leaveTime ? new Date(r.leaveTime).toLocaleTimeString() : '—'}</td>
+                    <td style={S.td}>{r.joinTime ? new Date(r.joinTime).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }) : '—'}</td>
+                    <td style={S.td}>{r.leaveTime ? new Date(r.leaveTime).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }) : '—'}</td>
                     <td style={S.td}>{r.duration || 0}</td>
                     <td style={S.td}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>

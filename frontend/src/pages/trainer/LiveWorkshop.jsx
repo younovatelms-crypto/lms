@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
+import axios from 'axios';
 import {
   fetchTrainerWorkshops,
   startWorkshop,
@@ -42,6 +43,7 @@ export default function LiveWorkshop() {
   const [announcement, setAnnouncement]   = useState('');
   const [announcements, setAnnouncements] = useState([]);
   const [copied, setCopied]               = useState(false);
+  const [recording, setRecording]         = useState({ status: 'none', loading: false });
 
   const selected = workshops.find(w => w._id === selectedId) || workshops[0] || null;
 
@@ -88,6 +90,36 @@ export default function LiveWorkshop() {
 
   const handleLeave = () => {
     dispatch(clearLiveConnection());
+  };
+
+  const handleRecordingStart = async () => {
+    if (!sessionId) return;
+    setRecording(r => ({ ...r, loading: true }));
+    try {
+      const token = localStorage.getItem('token') || sessionStorage.getItem('token');
+      await axios.post(`${process.env.REACT_APP_API_BASE_URL || 'http://localhost:8080'}/api/workshop-sessions/${sessionId}/recording/start`, {}, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      setRecording({ status: 'recording', loading: false });
+    } catch (err) {
+      console.error('Failed to start recording:', err);
+      setRecording({ status: 'none', loading: false });
+    }
+  };
+
+  const handleRecordingStop = async () => {
+    if (!sessionId) return;
+    setRecording(r => ({ ...r, loading: true }));
+    try {
+      const token = localStorage.getItem('token') || sessionStorage.getItem('token');
+      await axios.post(`${process.env.REACT_APP_API_BASE_URL || 'http://localhost:8080'}/api/workshop-sessions/${sessionId}/recording/stop`, {}, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      setRecording({ status: 'processing', loading: false });
+    } catch (err) {
+      console.error('Failed to stop recording:', err);
+      setRecording(r => ({ ...r, loading: false }));
+    }
   };
 
   const copyLink = () => {
@@ -164,6 +196,16 @@ export default function LiveWorkshop() {
                   {workshopSession && (
                     <Pill bg="#f1f5f9" color="#475569">{workshopSession.durationMinutes} min</Pill>
                   )}
+                  {recording.status === 'recording' && (
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 5, background: '#fee2e2', color: '#dc2626', fontSize: '0.72rem', fontWeight: 700, padding: '3px 10px', borderRadius: 99 }}>
+                      <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#dc2626', animation: 'pulse 1s infinite' }} /> Recording
+                    </span>
+                  )}
+                  {recording.status === 'processing' && (
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 5, background: '#dbeafe', color: '#1e40af', fontSize: '0.72rem', fontWeight: 700, padding: '3px 10px', borderRadius: 99 }}>
+                      Processing
+                    </span>
+                  )}
                 </div>
                 <h2 style={{ fontSize: '1.2rem', fontWeight: 800, color: C.text1, margin: '0 0 4px' }}>
                   {workshopSession?.title || selected.title}
@@ -190,6 +232,18 @@ export default function LiveWorkshop() {
                       <i className="ti ti-video" style={{ fontSize: 14 }} />
                       Enter Room
                     </button>
+                    {recording.status === 'none' && (
+                      <button style={{ ...S.btnPri, background: '#dc2626' }} onClick={handleRecordingStart} disabled={recording.loading} className="ws-btn">
+                        <i className="ti ti-device-floppy" style={{ fontSize: 14 }} />
+                        {recording.loading ? 'Starting…' : 'Start Recording'}
+                      </button>
+                    )}
+                    {recording.status === 'recording' && (
+                      <button style={{ ...S.btnPri, background: '#d97706' }} onClick={handleRecordingStop} disabled={recording.loading} className="ws-btn">
+                        <i className="ti ti-player-stop" style={{ fontSize: 14 }} />
+                        {recording.loading ? 'Stopping…' : 'Stop Recording'}
+                      </button>
+                    )}
                     <button style={S.btnRed} onClick={handleEnd} disabled={actionStatus === 'loading'} className="ws-btn">
                       <i className="ti ti-player-stop" style={{ fontSize: 14 }} />
                       {actionStatus === 'loading' ? 'Ending…' : 'End Session'}

@@ -97,10 +97,9 @@ function WorkshopForm({ initial, onClose, onSave, saving }) {
     if (!form.title.trim()) { alert('Workshop title is required'); return; }
     if (!form.date) { alert('Workshop date is required'); return; }
 
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    const now = new Date();
     const selected = new Date(form.date + 'T' + (form.time || '00:00'));
-    if (selected < today) {
+    if (selected < now) {
       alert('Workshop date/time cannot be in the past.');
       return;
     }

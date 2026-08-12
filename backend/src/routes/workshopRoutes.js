@@ -5,7 +5,7 @@ const crypto   = require('crypto');
 const Workshop = require('../models/Workshop');
 const Session   = require('../models/Session');
 const Recording = require('../models/Recording');
-const { WorkshopPublicRegistration, WorkshopFeedback, WorkshopCertificate } = require('../models/WorkshopModels');
+const { WorkshopPublicRegistration, WorkshopFeedback, WorkshopCertificate, WorkshopAttendance } = require('../models/WorkshopModels');
 const WorkshopBatch = require('../models/WorkshopBatch');
 const User     = require('../models/User');
 const { protect, authorize } = require('../middleware/auth');
@@ -170,8 +170,12 @@ router.post('/register', async (req, res) => {
     if (existing)
       return res.status(409).json({ success: false, message: 'Already registered for this workshop.' });
 
-    // ── Link to existing User account if one matches this email ────────────────
+    // ── Check User collection for duplicate email (case-insensitive) ──────────
     const existingUser = await User.findOne({ email: normalEmail }).lean();
+    if (existingUser)
+      return res.status(409).json({ success: false, message: 'An account with this email already exists. Please sign in instead.' });
+
+    // ── Link to existing User account if one matches this email ────────────────
     const userId = existingUser?._id || null;
 
     // ── Create registration ───────────────────────────────────────────────────
@@ -989,8 +993,14 @@ router.post('/', protect, authorize('admin'), async (req, res) => {
     if (!date)  return res.status(400).json({ success: false, message: 'date is required' });
 
     const resolvedDate = new Date(date);
-    if (isNaN(resolvedDate.getTime()) || resolvedDate < new Date().setHours(0, 0, 0, 0)) {
-      return res.status(400).json({ success: false, message: 'Workshop date cannot be in the past.' });
+    if (isNaN(resolvedDate.getTime())) {
+      return res.status(400).json({ success: false, message: 'Invalid date.' });
+    }
+    const now = new Date();
+    const resolvedLocal = new Date(resolvedDate.getFullYear(), resolvedDate.getMonth(), resolvedDate.getDate(), resolvedDate.getHours(), resolvedDate.getMinutes());
+    const nowLocal = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours(), now.getMinutes());
+    if (resolvedLocal < nowLocal) {
+      return res.status(400).json({ success: false, message: 'Workshop date/time cannot be in the past.' });
     }
 
     let resolvedTrainerId = req.body.trainerId || req.user._id;
@@ -1045,6 +1055,31 @@ router.post('/', protect, authorize('admin'), async (req, res) => {
   }
 });
 
+// ═══════════════════════════════════════════════════════════════════════════════
+// GET /api/workshops/attendance/admin — admin view of all workshop attendance
+// ═══════════════════════════════════════════════════════════════════════════════
+router.get('/attendance/admin', protect, authorize('admin'), async (req, res) => {
+  try {
+    const { workshopId, batchId, page = 1, limit = 500 } = req.query;
+    const filter = {};
+    if (workshopId && isValidId(workshopId)) filter.workshopId = workshopId;
+    if (batchId   && isValidId(batchId))    filter.workshopBatchId = batchId;
+    const skip  = (Number(page) - 1) * Number(limit);
+    const total = await WorkshopAttendance.countDocuments(filter);
+    const records = await WorkshopAttendance.find(filter)
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(Number(limit))
+      .populate('studentId', 'name email')
+      .populate('workshopId', 'title date')
+      .populate('sessionId',  'title scheduledAt')
+      .lean();
+    return res.json({ success: true, records, total });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+});
+
 // GET /api/workshops/:id — single workshop (public) — AFTER all named routes
 router.get('/:id', async (req, res) => {
   try {
@@ -1076,7 +1111,13 @@ router.put('/:id', protect, authorize('admin'), async (req, res) => {
     const updates = { ...req.body };
     if (updates.date) {
       const resolvedDate = new Date(updates.date);
-      if (isNaN(resolvedDate.getTime()) || resolvedDate < new Date().setHours(0, 0, 0, 0)) {
+      if (isNaN(resolvedDate.getTime())) {
+        return res.status(400).json({ success: false, message: 'Invalid date.' });
+      }
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const dateOnly = new Date(resolvedDate.getFullYear(), resolvedDate.getMonth(), resolvedDate.getDate());
+      if (dateOnly < today) {
         return res.status(400).json({ success: false, message: 'Workshop date cannot be in the past.' });
       }
     }

@@ -156,6 +156,41 @@ export const deleteSession = createAsyncThunk(
   }
 );
 
+// POST /api/sessions/:id/join  [trainee]
+// Response: { success, token, url, roomName, role:'student' }
+export const joinSession = createAsyncThunk(
+  'sessions/joinSession',
+  async (sessionId, { getState, rejectWithValue }) => {
+    try {
+      const { data } = await axios.post(
+        `${API}/api/sessions/${sessionId}/join`,
+        {},
+        authHeader(getState)
+      );
+      return { sessionId, ...data };
+    } catch (err) {
+      return rejectWithValue(err.response?.data?.message || err.message || 'Failed to join session');
+    }
+  }
+);
+
+// POST /api/trainee/sessions/:id/attendance/leave  [trainee]
+export const leaveSession = createAsyncThunk(
+  'sessions/leaveSession',
+  async (sessionId, { getState, rejectWithValue }) => {
+    try {
+      const { data } = await axios.post(
+        `${API}/api/trainee/sessions/${sessionId}/attendance/leave`,
+        {},
+        authHeader(getState)
+      );
+      return { sessionId, data };
+    } catch (err) {
+      return rejectWithValue(err.response?.data?.message || err.message || 'Failed to leave session');
+    }
+  }
+);
+
 // POST http://localhost:8088/api/attendance/mark
 // Body:     { sessionId, traineeId?, status?: 'present'|'absent' }
 // Response: { success: true }
@@ -221,6 +256,12 @@ const sessionsSlice = createSlice({
     // Mark attendance
     markStatus:    'idle',
     markError:     null,
+
+    // Join / leave
+    joinStatus:    'idle',
+    joinError:     null,
+    leaveStatus:   'idle',
+    leaveError:    null,
   },
 
   reducers: {
@@ -336,13 +377,31 @@ const sessionsSlice = createSlice({
       .addCase(markAttendance.fulfilled, (s)    => { s.markStatus = 'succeeded'; })
       .addCase(markAttendance.rejected,  (s, a) => { s.markStatus = 'failed';    s.markError = a.payload; });
 
+    // ── joinSession ────────────────────────────────────────────────────────────
+    builder
+      .addCase(joinSession.pending,   (s)    => { s.joinStatus = 'loading';   s.joinError = null; })
+      .addCase(joinSession.fulfilled, (s, a) => {
+        s.joinStatus = 'succeeded';
+        const { sessionId, token, url, roomName, role } = a.payload;
+        s.trainerConnection = { id: sessionId, token, url, roomName, role };
+        const i = s.sessions.findIndex(x => x._id === sessionId);
+        if (i !== -1) s.sessions[i].status = 'live';
+      })
+      .addCase(joinSession.rejected,  (s, a) => { s.joinStatus = 'failed';    s.joinError = a.payload; });
+
+    // ── leaveSession ───────────────────────────────────────────────────────────
+    builder
+      .addCase(leaveSession.pending,   (s)    => { s.leaveStatus = 'loading';   s.leaveError = null; })
+      .addCase(leaveSession.fulfilled, (s)    => { s.leaveStatus = 'succeeded'; s.trainerConnection = null; })
+      .addCase(leaveSession.rejected,  (s, a) => { s.leaveStatus = 'failed';    s.leaveError = a.payload; });
+
   },   // ← extraReducers closes here
 });   // ← createSlice closes here
 
 // ─── Actions ──────────────────────────────────────────────────────────────────
 export const { clearSessionErrors, resetCreateStatus, clearTrainerConnection } = sessionsSlice.actions;
 
-// ─── Selectors ────────────────────────────────────────────────────────────────
+// ─── Selectors ──────────────────────────────────────────────────────────────────
 export const selectAllSessions    = (s) => s.sessions.sessions;
 export const selectSessionsStatus = (s) => s.sessions.status;
 export const selectSessionsError  = (s) => s.sessions.error;
@@ -360,6 +419,10 @@ export const selectTrainerConnection  = (s) => s.sessions.trainerConnection;
 export const selectDeleteStatus   = (s) => s.sessions.deleteStatus;
 export const selectMarkStatus     = (s) => s.sessions.markStatus;
 export const selectMarkError      = (s) => s.sessions.markError;
+export const selectJoinStatus     = (s) => s.sessions.joinStatus;
+export const selectJoinError      = (s) => s.sessions.joinError;
+export const selectLeaveStatus    = (s) => s.sessions.leaveStatus;
+export const selectLeaveError     = (s) => s.sessions.leaveError;
 
 export default sessionsSlice.reducer;
 

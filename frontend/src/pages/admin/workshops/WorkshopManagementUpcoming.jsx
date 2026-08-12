@@ -13,7 +13,12 @@ function formatDateTime(d) {
 }
 
 function formatTime(t) {
-  return t || '—';
+  if (!t) return '—';
+  const [h, m] = String(t).split(':').map(Number);
+  if (Number.isNaN(h) || Number.isNaN(m)) return String(t);
+  const ampm = h >= 12 ? 'PM' : 'AM';
+  const hh = ((h + 11) % 12) + 1;
+  return `${hh}:${String(m).padStart(2, '0')} ${ampm}`;
 }
 
 export default function WorkshopManagementUpcoming() {

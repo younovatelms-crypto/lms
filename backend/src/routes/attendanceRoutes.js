@@ -14,7 +14,9 @@ router.use(protect);
 router.get('/session/:sessionId', authorize('trainer', 'admin'), async (req, res) => {
   const records = await Attendance.find({ session: req.params.sessionId })
     .populate('trainee', 'name email profilePicture')
-    .populate('markedBy', 'name');
+    .populate('markedBy', 'name')
+    .populate('session', 'title scheduledAt status')
+    .populate('batch', 'name');
   return res.json({ success: true, records });
 });
 
@@ -26,6 +28,7 @@ router.get('/trainee/:traineeId', async (req, res) => {
 
   const records = await Attendance.find({ trainee: req.params.traineeId })
     .populate('session', 'title scheduledAt status')
+    .populate('batch', 'name')
     .sort({ createdAt: -1 });
 
   const total   = records.length;
@@ -40,7 +43,8 @@ router.get('/trainee/:traineeId', async (req, res) => {
 router.get('/batch/:batchId', authorize('trainer', 'admin'), async (req, res) => {
   const records = await Attendance.find({ batch: req.params.batchId })
     .populate('trainee', 'name email')
-    .populate('session', 'title scheduledAt');
+    .populate('session', 'title scheduledAt')
+    .populate('batch', 'name');
   return res.json({ success: true, records });
 });
 
