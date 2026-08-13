@@ -31,7 +31,7 @@ const TraineeLiveSession = ({ session, connection: connectionProp, onLeave }) =>
     const fetchJoinStatus = async () => {
       try {
         const { data } = await axios.get(
-          `${API}/api/trainee/workshop-sessions/${sessionId}/join-status`,
+          `${API}/api/trainee/sessions/${sessionId}/join-status`,
           { headers: { Authorization: `Bearer ${token}` } }
         );
         if (data.success) {
@@ -98,7 +98,7 @@ const TraineeLiveSession = ({ session, connection: connectionProp, onLeave }) =>
       : undefined;
     try {
       await axios.post(
-        `${API}/api/trainee/workshop-sessions/${sessionId}/leave`,
+        `${API}/api/trainee/sessions/${sessionId}/attendance/leave`,
         {},
         { headers: { Authorization: `Bearer ${token}` } }
       );

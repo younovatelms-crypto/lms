@@ -36,6 +36,8 @@ export default function LiveWorkshop() {
   const selectedId    = useSelector(selectSelectedWorkshopId);
   const liveConn      = useSelector(selectLiveConnection);
 
+  const authToken     = useSelector(s => s.auth?.token || '');
+
   // Workshop sessions fetched from /api/workshop-sessions
   const allSessions   = useSelector(selectWorkshopSessions);
   const sessionsStatus = useSelector(selectWSSessionStatus);
@@ -92,13 +94,12 @@ export default function LiveWorkshop() {
     dispatch(clearLiveConnection());
   };
 
-  const handleRecordingStart = async () => {
+   const handleRecordingStart = async () => {
     if (!sessionId) return;
     setRecording(r => ({ ...r, loading: true }));
     try {
-      const token = localStorage.getItem('token') || sessionStorage.getItem('token');
       await axios.post(`${process.env.REACT_APP_API_BASE_URL || 'http://localhost:8080'}/api/workshop-sessions/${sessionId}/recording/start`, {}, {
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { Authorization: `Bearer ${authToken}` },
       });
       setRecording({ status: 'recording', loading: false });
     } catch (err) {
@@ -111,9 +112,8 @@ export default function LiveWorkshop() {
     if (!sessionId) return;
     setRecording(r => ({ ...r, loading: true }));
     try {
-      const token = localStorage.getItem('token') || sessionStorage.getItem('token');
       await axios.post(`${process.env.REACT_APP_API_BASE_URL || 'http://localhost:8080'}/api/workshop-sessions/${sessionId}/recording/stop`, {}, {
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { Authorization: `Bearer ${authToken}` },
       });
       setRecording({ status: 'processing', loading: false });
     } catch (err) {
@@ -155,17 +155,19 @@ export default function LiveWorkshop() {
 // If we have a live connection, render the LiveKit room
   if (liveConn?.token && liveConn?.url) {
     return (
-      <LiveRoom
-        token={liveConn.token}
-        serverUrl={liveConn.url}
-        canPublish={true}
-        isTrainer={true}
-        title={workshopSession?.title || selected?.title || 'Live Workshop'}
-        identityName="Trainer"
-        sessionId={sessionId}
-        onLeave={handleLeave}
-        onSessionEnd={handleEnd}
-      />
+       <LiveRoom
+         token={liveConn.token}
+         serverUrl={liveConn.url}
+         canPublish={true}
+         isTrainer={true}
+         title={workshopSession?.title || selected?.title || 'Live Workshop'}
+         identityName="Trainer"
+         sessionId={sessionId}
+         sessionType="WORKSHOP"
+         authToken={authToken}
+         onLeave={handleLeave}
+         onSessionEnd={handleEnd}
+       />
     );
   }
 

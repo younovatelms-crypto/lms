@@ -6,6 +6,7 @@ const Attendance = require('../models/Attendance');
 const Batch      = require('../models/Batch');
 const WorkshopBatch = require('../models/WorkshopBatch');
 const User       = require('../models/User');
+const Recording  = require('../models/Recording');
 const { protect, authorize } = require('../middleware/auth');
 const sessionCtrl = require('../controllers/sessionController');
 

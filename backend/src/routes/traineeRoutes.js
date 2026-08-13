@@ -5,6 +5,7 @@ const Session    = require('../models/Session');
 const Attendance = require('../models/Attendance');
 const Assignment = require('../models/Assignment');
 const WorkshopBatch = require('../models/WorkshopBatch');
+const LmsFeedback = require('../models/LmsFeedback');
 const { WorkshopAttendance, WorkshopCertificate } = require('../models/WorkshopModels');
 const { protect, authorize } = require('../middleware/auth');
 
@@ -17,6 +18,8 @@ const { classifyAttendance } = require('../utils/attendanceUtils');
 
 const router = express.Router();
 router.use(protect, authorize('trainee'));
+
+const LMS_FILTER = { $or: [{ sessionType: 'LMS' }, { sessionType: { $exists: false } }, { sessionType: null }] };
 
 const traineeSessionFilter = (user) => ({
   $or: [
@@ -133,15 +136,30 @@ router.get('/dashboard', async (req, res) => {
 });
 
 // GET /api/trainee/sessions?status=
+// LMS sessions ONLY — Workshop sessions served by /api/trainee/workshop-sessions
 router.get('/sessions', async (req, res) => {
   try {
-    const filter = traineeSessionFilter(req.user);
+    const filter = { ...traineeSessionFilter(req.user), ...LMS_FILTER };
     if (req.query.status) filter.status = req.query.status;
     const sessions = await Session.find(filter)
       .populate('trainerId', 'name profilePicture')
+      .populate('batchId', 'name')
       .sort('-scheduledAt')
-      .limit(50);
-    return res.json({ success: true, sessions });
+      .limit(50)
+      .lean();
+
+    const now = Date.now();
+    const enriched = sessions.map(s => {
+      const scheduledMs = new Date(s.scheduledAt).getTime();
+      const joinBeforeMs = (s.joinBeforeMinutes || 10) * 60000;
+      const endsAtMs = scheduledMs + (s.durationMinutes || 60) * 60000;
+      const joinableFromMs = scheduledMs - joinBeforeMs;
+      const canJoin = s.status === 'live' || (s.status === 'scheduled' && now >= joinableFromMs && now <= endsAtMs);
+      const secondsUntilStart = Math.max(0, Math.round((joinableFromMs - now) / 1000));
+      return { ...s, canJoin, secondsUntilStart, endsAt: new Date(endsAtMs).toISOString() };
+    });
+
+    return res.json({ success: true, sessions: enriched });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
   }
@@ -499,12 +517,162 @@ router.get('/workshop-feedback', async (req, res) => {
   }
 });
 
+// ═════════════════════════════════════════════════════════════════════
+// LMS FEEDBACK ROUTES (Teaching LMS)
+// ═════════════════════════════════════════════════════════════════════
+
+// POST /api/trainee/lms-feedback
+// Submit feedback for a completed LMS session
+// One submission per trainee per session (enforced by unique index)
+router.post('/lms-feedback', async (req, res) => {
+  try {
+    const {
+      sessionId,
+      overallRating,
+      trainerRating,
+      contentRating,
+      audioRating,
+      videoRating,
+      comment,
+      suggestions,
+    } = req.body;
+
+    const session = await Session.findOne({
+      _id: sessionId,
+      ...LMS_FILTER,
+    }).lean();
+
+    if (!session) {
+      return res.status(404).json({ success: false, message: 'Session not found' });
+    }
+    if (session.status !== 'completed') {
+      return res.status(400).json({
+        success: false,
+        message: 'Feedback can only be submitted after session completion',
+      });
+    }
+    if (!ensureEnrolled(session, req.user)) {
+      return res.status(403).json({ success: false, message: 'You are not a participant of this session' });
+    }
+    if (!overallRating || overallRating < 1 || overallRating > 5) {
+      return res.status(400).json({ success: false, message: 'Overall rating must be between 1 and 5' });
+    }
+
+    const existing = await LmsFeedback.findOne({ sessionId, studentId: req.user._id });
+    if (existing) {
+      return res.status(409).json({ success: false, message: 'You have already submitted feedback for this session' });
+    }
+
+    const feedback = await LmsFeedback.create({
+      sessionId,
+      studentId: req.user._id,
+      trainerId: session.trainerId,
+      rating: overallRating,
+      trainerRating: trainerRating || 0,
+      contentRating: contentRating || 0,
+      audioRating: audioRating || 0,
+      videoRating: videoRating || 0,
+      comment: comment || '',
+      suggestions: suggestions || '',
+    });
+
+    return res.status(201).json({ success: true, feedback });
+  } catch (err) {
+    if (err.code === 11000) {
+      return res.status(409).json({ success: false, message: 'You have already submitted feedback for this session' });
+    }
+    return res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// GET /api/trainee/lms-feedback
+// Get the trainee's LMS feedback submissions
+router.get('/lms-feedback', async (req, res) => {
+  try {
+    const feedback = await LmsFeedback.find({ studentId: req.user._id })
+      .populate('sessionId', 'title scheduledAt sessionType')
+      .sort({ createdAt: -1 })
+      .lean();
+    return res.json({ success: true, feedback });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+});
+
 // GET /api/trainee/workshop-sessions/:id/join-status
 // Returns the join state for a trainee for a specific session
 router.get('/workshop-sessions/:id/join-status', async (req, res) => {
   try {
     const session = await Session.findOne({ _id: req.params.id, sessionType: 'WORKSHOP' }).lean();
     if (!session) return res.status(404).json({ success: false, message: 'Workshop session not found' });
+
+    const now = Date.now();
+    const scheduledMs = new Date(session.scheduledAt).getTime();
+    const endsAtMs = scheduledMs + (session.durationMinutes || 60) * 60000;
+    const joinBeforeMs = (session.joinBeforeMinutes || 10) * 60000;
+    const joinableFromMs = scheduledMs - joinBeforeMs;
+
+    let joinState = 'scheduled';
+    let canJoin = false;
+    let message = '';
+
+    if (session.status === 'completed') {
+      joinState = 'completed';
+      canJoin = false;
+      message = 'Session Completed';
+    } else if (session.status === 'live') {
+      joinState = 'live';
+      canJoin = true;
+      message = 'Join Session';
+    } else if (now < joinableFromMs) {
+      joinState = 'scheduled';
+      canJoin = false;
+      const secondsUntilStart = Math.ceil((joinableFromMs - now) / 1000);
+      message = `Scheduled - Starts in ${Math.floor(secondsUntilStart / 60)}m ${secondsUntilStart % 60}s`;
+    } else if (now >= joinableFromMs && session.status === 'scheduled') {
+      joinState = 'waiting';
+      canJoin = false;
+      message = 'Waiting for Trainer';
+    } else if (now > endsAtMs) {
+      joinState = 'completed';
+      canJoin = false;
+      message = 'Session Completed';
+    }
+
+    const secondsUntilStart = Math.max(0, Math.ceil((scheduledMs - now) / 1000));
+    const secondsUntilEnd = Math.max(0, Math.ceil((endsAtMs - now) / 1000));
+    const isWithinJoinWindow = now >= joinableFromMs && now <= endsAtMs;
+
+    return res.json({
+      success: true,
+      joinState,
+      canJoin,
+      message,
+      secondsUntilStart,
+      secondsUntilEnd,
+      isWithinJoinWindow,
+      session: {
+        _id: session._id,
+        status: session.status,
+        scheduledAt: session.scheduledAt,
+        durationMinutes: session.durationMinutes,
+        title: session.title,
+      },
+    });
+   } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// GET /api/trainee/sessions/:id/join-status
+// LMS session join state (mirrors the workshop endpoint but for LMS sessions)
+router.get('/sessions/:id/join-status', async (req, res) => {
+  try {
+    const session = await Session.findOne({ _id: req.params.id, ...LMS_FILTER }).lean();
+    if (!session) return res.status(404).json({ success: false, message: 'Session not found' });
+    if (!ensureEnrolled(session, req.user)) {
+      return res.status(403).json({ success: false, message: 'You are not enrolled in this session' });
+    }
 
     const now = Date.now();
     const scheduledMs = new Date(session.scheduledAt).getTime();

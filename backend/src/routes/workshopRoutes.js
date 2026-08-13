@@ -996,11 +996,11 @@ router.post('/', protect, authorize('admin'), async (req, res) => {
     if (isNaN(resolvedDate.getTime())) {
       return res.status(400).json({ success: false, message: 'Invalid date.' });
     }
-    const now = new Date();
-    const resolvedLocal = new Date(resolvedDate.getFullYear(), resolvedDate.getMonth(), resolvedDate.getDate(), resolvedDate.getHours(), resolvedDate.getMinutes());
-    const nowLocal = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours(), now.getMinutes());
-    if (resolvedLocal < nowLocal) {
-      return res.status(400).json({ success: false, message: 'Workshop date/time cannot be in the past.' });
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const dateOnly = new Date(resolvedDate.getFullYear(), resolvedDate.getMonth(), resolvedDate.getDate());
+    if (dateOnly < today) {
+      return res.status(400).json({ success: false, message: 'Workshop date cannot be in the past.' });
     }
 
     let resolvedTrainerId = req.body.trainerId || req.user._id;

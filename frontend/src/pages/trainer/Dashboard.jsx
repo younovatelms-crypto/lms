@@ -236,6 +236,47 @@ const LiveRoom = ({ session, isHost = false, onClose, onEndSession }) => {
   const [token, setToken] = useState(null);
   const [url,   setUrl]   = useState(LIVEKIT_URL);
   const [err,   setErr]   = useState(null);
+  const [recordingState, setRecordingState] = useState('none');
+  const [recordingLoading, setRecordingLoading] = useState(false);
+  const [recordingError, setRecordingError] = useState('');
+
+  // Sync recording status from backend
+  useEffect(() => {
+    if (!session._id || !authToken) return;
+    axios.get(`/api/trainer/sessions/${session._id}`, { headers: { Authorization: `Bearer ${authToken}` } })
+      .then(res => {
+        const recStatus = res.data?.session?.recordingStatus;
+        if (recStatus === 'recording') setRecordingState('recording');
+        else if (recStatus === 'processing') setRecordingState('processing');
+        else setRecordingState('none');
+      })
+      .catch(() => {});
+  }, [session._id, authToken]);
+
+  const toggleRecording = async () => {
+    if (!session._id || recordingLoading) return;
+    setRecordingError('');
+    setRecordingLoading(true);
+    try {
+      if (recordingState === 'recording') {
+        const res = await axios.post(`/api/trainer/sessions/${session._id}/recording/stop`, {}, {
+          headers: { Authorization: `Bearer ${authToken}` },
+        });
+        if (res.data?.success) setRecordingState('processing');
+        else setRecordingError(res.data?.message || 'Failed to stop recording');
+      } else if (recordingState === 'none') {
+        const res = await axios.post(`/api/trainer/sessions/${session._id}/recording/start`, {}, {
+          headers: { Authorization: `Bearer ${authToken}` },
+        });
+        if (res.data?.success) setRecordingState('recording');
+        else setRecordingError(res.data?.message || 'Failed to start recording');
+      }
+    } catch (e) {
+      setRecordingError(e.response?.data?.message || e.message || 'Recording action failed');
+    } finally {
+      setRecordingLoading(false);
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -270,7 +311,35 @@ const LiveRoom = ({ session, isHost = false, onClose, onEndSession }) => {
             <span style={{ fontSize: '0.76rem', color: '#9ca3af', whiteSpace: 'nowrap' }}>· {session.batchId.name}</span>
           )}
         </div>
-        <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
+        <div style={{ display: 'flex', gap: 8, flexShrink: 0, alignItems: 'center' }}>
+          {isHost && recordingState === 'recording' && (
+            <span style={{ display: 'flex', alignItems: 'center', gap: 4, background: '#fee2e2', color: '#991b1b', fontSize: '0.72rem', fontWeight: 700, padding: '3px 10px', borderRadius: 99 }}>
+              <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#dc2626', animation: 'pulse 1s infinite' }} /> REC
+            </span>
+          )}
+          {isHost && recordingState === 'processing' && (
+            <span style={{ fontSize: '0.72rem', color: '#1e40af', fontWeight: 700 }}>Processing…</span>
+          )}
+          {isHost && recordingError && (
+            <span style={{ fontSize: '0.7rem', color: '#dc2626' }} title={recordingError}>⚠️</span>
+          )}
+          {isHost && (
+            <button
+              onClick={toggleRecording}
+              disabled={recordingLoading || recordingState === 'processing'}
+              className="lk-leave"
+              style={{
+                background: recordingState === 'recording' ? '#7f1d1d' : '#1f2937',
+                color: recordingState === 'recording' ? '#fecaca' : '#fff',
+                fontSize: '0.7rem',
+                padding: '4px 10px',
+                opacity: recordingLoading ? 0.6 : 1,
+              }}
+              title={recordingState === 'recording' ? 'Stop Recording' : 'Start Recording'}
+            >
+              {recordingLoading ? '…' : (recordingState === 'recording' ? 'Stop Rec' : 'Start Rec')}
+            </button>
+          )}
           {isHost && onEndSession && (
             <button className="lk-leave" style={{ background: '#b91c1c' }} onClick={onEndSession}>
               End session

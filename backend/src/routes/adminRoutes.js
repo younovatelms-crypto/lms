@@ -407,7 +407,7 @@ router.get('/workshops/recordings', async (req, res) => {
     if (workshopId && mongoose.Types.ObjectId.isValid(workshopId)) filter.workshopId = workshopId;
 
     const recordings = await Recording.find(filter)
-      .populate('sessionId', 'title scheduledAt')
+      .populate('sessionId', 'title scheduledAt sessionType')
       .populate('trainerId', 'name email')
       .sort({ createdAt: -1 })
       .limit(Number(limit))

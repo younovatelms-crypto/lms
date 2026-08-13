@@ -13,6 +13,8 @@ const {
 } = require('../services/livekitService');
 
 const { emitToRole, emitToUser } = require('../services/socketService');
+const Attendance = require('../models/Attendance');
+const { classifyAttendance, finalizeAttendanceOnEnd } = require('../utils/attendanceUtils');
 
 // ════════════════════════════════════════════════════════════════════
 // Basic CRUD (unchanged behaviour, kept for completeness)
@@ -86,6 +88,28 @@ const goLive = async (req, res) => {
 
     if (String(session.trainerId) !== String(req.user._id)) {
       return res.status(403).json({ success: false, message: 'Not your session' });
+    }
+
+    const now = Date.now();
+    const scheduledMs = new Date(session.scheduledAt).getTime();
+    if (!isNaN(scheduledMs) && now < scheduledMs) {
+      return res.status(400).json({
+        success: false,
+        message: `Session cannot start before the scheduled time`,
+      });
+    }
+    const sessionEndMs = scheduledMs + (session.durationMinutes || 60) * 60000;
+    if (!isNaN(scheduledMs) && now > sessionEndMs && session.status !== 'live') {
+      return res.status(400).json({
+        success: false,
+        message: `Session has already ended`,
+      });
+    }
+    if (session.status === 'completed') {
+      return res.status(409).json({ success: false, message: 'Session is already completed and cannot be restarted' });
+    }
+    if (session.status === 'live') {
+      return res.status(409).json({ success: false, message: 'Session is already live' });
     }
 
     const roomName = roomNameFor(session._id);   // ← canonical, shared by trainees
@@ -168,6 +192,22 @@ const joinSession = async (req, res) => {
     const roomName = roomNameFor(session._id);
     const token    = await generateLiveKitToken(req.user, roomName, { canPublish: false });
 
+    // ── Capture attendance: create or update the trainee's record ────────────
+    try {
+      const now = new Date();
+      let att = await Attendance.findOne({ session: session._id, trainee: req.user._id });
+      if (!att) {
+        att = new Attendance({ session: session._id, trainee: req.user._id, batch: session.batchId });
+      }
+      if (!att.joinedAt) att.joinedAt = now;
+      const { status } = classifyAttendance({ session, joinedAt: att.joinedAt, leftAt: null });
+      att.status = status; att.source = 'self'; att.markedAt = now;
+      if (session.batchId && !att.batch) att.batch = session.batchId;
+      await att.save();
+    } catch (attErr) {
+      console.warn('Attendance join-capture failed (joining anyway):', attErr.message);
+    }
+
     return res.json({ success: true, token, url: LIVEKIT_URL, roomName, role: 'student' });
   } catch (err) {
     console.error('joinSession error:', err);
@@ -204,6 +244,17 @@ const endSession = async (req, res) => {
     if (session.recordingStatus === 'recording') session.recordingStatus = 'processing';
     await session.save();
     await session.populate('batchId', 'name');
+
+    // ── Finalize attendance for trainees still connected ─────────────────────
+    // Any trainee whose Attendance record has no `leftAt` is treated as having
+    // stayed until the session ended, so their record is finalized with the
+    // correct overlap-based status instead of being left provisional.
+    try {
+      const endedAt = new Date();
+      await finalizeAttendanceOnEnd(Attendance, session._id, endedAt, session);
+    } catch (finalizeErr) {
+      console.warn('Attendance finalization on end failed:', finalizeErr.message);
+    }
 
     emitToRole('trainee', 'session:status', { id: String(session._id), status: 'completed' });
 
