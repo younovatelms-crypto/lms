@@ -228,49 +228,51 @@ export default function LiveRoom({
               <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
               {isTrainer && (
                 <>
-                  <button
-                    onClick={async () => {
-                      setRecordingError('');
-                      if (recordingState === 'recording') {
-                        setRecordingLoading(true);
-                        try {
-                          const API = process.env.REACT_APP_API_BASE_URL || 'http://localhost:8080';
-                          const res = await fetch(`${API}/api/trainer/sessions/${sessionId}/recording/stop`, {
-                            method: 'POST',
-                            headers: { Authorization: `Bearer ${authToken}` },
-                          });
-                          const data = await res.json().catch(() => ({}));
-                          if (res.ok && data.success) {
-                            setRecordingState('processing');
-                          } else {
-                            setRecordingError(data.message || 'Failed to stop recording');
-                            setRecordingState('recording');
-                          }
-                        } catch (_) {
-                          setRecordingError('Network error while stopping recording');
-                        } finally {
-                          setRecordingLoading(false);
-                        }
-                      } else if (recordingState === 'none') {
-                        setRecordingLoading(true);
-                        try {
-                          const API = process.env.REACT_APP_API_BASE_URL || 'http://localhost:8080';
-                          const res = await fetch(`${API}/api/trainer/sessions/${sessionId}/recording/start`, {
-                            method: 'POST',
-                            headers: { Authorization: `Bearer ${authToken}` },
-                          });
-                          const data = await res.json().catch(() => ({}));
-                          if (res.ok && data.success) {
-                            setRecordingState('recording');
-                          } else {
-                            setRecordingError(data.message || 'Failed to start recording');
-                          }
-                        } catch (_) {
-                          setRecordingError('Network error while starting recording');
-                        } finally {
-                          setRecordingLoading(false);
-                        }
-                      }
+                   <button
+                     onClick={async () => {
+                       setRecordingError('');
+                       const base = process.env.REACT_APP_API_BASE_URL || 'http://localhost:8080';
+                       const recBase = sessionType === 'WORKSHOP'
+                         ? `${base}/api/workshop-sessions/${sessionId}`
+                         : `${base}/api/trainer/sessions/${sessionId}`;
+                       if (recordingState === 'recording') {
+                         setRecordingLoading(true);
+                         try {
+                           const res = await fetch(`${recBase}/recording/stop`, {
+                             method: 'POST',
+                             headers: { Authorization: `Bearer ${authToken}` },
+                           });
+                           const data = await res.json().catch(() => ({}));
+                           if (res.ok && data.success) {
+                             setRecordingState('processing');
+                           } else {
+                             setRecordingError(data.message || 'Failed to stop recording');
+                             setRecordingState('recording');
+                           }
+                         } catch (_) {
+                           setRecordingError('Network error while stopping recording');
+                         } finally {
+                           setRecordingLoading(false);
+                         }
+                       } else if (recordingState === 'none') {
+                         setRecordingLoading(true);
+                         try {
+                           const res = await fetch(`${recBase}/recording/start`, {
+                             method: 'POST',
+                             headers: { Authorization: `Bearer ${authToken}` },
+                           });
+                           const data = await res.json().catch(() => ({}));
+                           if (res.ok && data.success) {
+                             setRecordingState('recording');
+                           } else {
+                             setRecordingError(data.message || 'Failed to start recording');
+                           }
+                         } catch (_) {
+                           setRecordingError('Network error while starting recording');
+                         } finally {
+                           setRecordingLoading(false);
+                         }
+                       }
                     }}
                     disabled={recordingLoading || recordingState === 'processing'}
                     style={{

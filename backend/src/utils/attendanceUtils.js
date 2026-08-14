@@ -55,4 +55,43 @@ function classifyAttendance({ session, joinedAt, leftAt }) {
   return { status, attendedSeconds };
 }
 
-module.exports = { classifyAttendance, LATE_GRACE_MIN, PRESENT_FRACTION, PARTIAL_FRACTION };
+/**
+ * When a session ends, finalize attendance for every trainee who is still
+ * connected (i.e. has a record with no `leftAt`). Each such record gets
+ * `leftAt = endedAt` and a recomputed `status` + `attendedSeconds` based on
+ * the overlap with the scheduled window.
+ *
+ * @param {mongoose.Model} AttendanceModel  — required so we avoid a circular require
+ * @param {ObjectId|string} sessionId
+ * @param {Date|string} endedAt   — when the session actually ended
+ * @param {mongoose.Document} session  — the Session document (for scheduledAt / durationMinutes)
+ * @returns {Promise<{ finalized: number }>}
+ */
+async function finalizeAttendanceOnEnd(AttendanceModel, sessionId, endedAt, session) {
+  const now = endedAt ? new Date(endedAt) : new Date();
+
+  const openRecords = await AttendanceModel.find({
+    session: sessionId,
+    $or: [{ leftAt: null }, { leftAt: { $exists: false } }],
+  });
+
+  let finalized = 0;
+  for (const att of openRecords) {
+    att.leftAt = now;
+    const { status, attendedSeconds } = classifyAttendance({
+      session,
+      joinedAt: att.joinedAt,
+      leftAt: now,
+    });
+    att.status = status;
+    att.attendedSeconds = attendedSeconds;
+    att.source = att.source || 'system';
+    att.markedAt = now;
+    await att.save();
+    finalized += 1;
+  }
+
+  return { finalized };
+}
+
+module.exports = { classifyAttendance, finalizeAttendanceOnEnd, LATE_GRACE_MIN, PRESENT_FRACTION, PARTIAL_FRACTION };

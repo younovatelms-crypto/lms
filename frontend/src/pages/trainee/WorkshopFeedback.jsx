@@ -1,6 +1,6 @@
-// Trainee Workshop Feedback Page
+// Trainee Feedback Page — supports BOTH LMS (Teaching) and Workshop sessions
 // Shows feedback form only after session completion
-// One submission only per trainee per workshop
+// One submission only per trainee per session
 import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import { useSelector } from 'react-redux';
@@ -12,7 +12,6 @@ const S = {
   card: { background: '#fff', border: '1px solid #E2E8F0', borderRadius: 16, boxShadow: '0 1px 3px rgba(15,23,42,.05)' },
   input: { width: '100%', boxSizing: 'border-box', padding: '10px 14px', borderRadius: 10, border: '1.5px solid #E2E8F0', fontSize: 14, fontFamily: 'inherit', color: '#0F172A', background: '#fff', outline: 'none', transition: 'border-color .15s' },
   btnPri: { background: '#1E3A5F', color: '#fff', border: 'none', padding: '10px 24px', borderRadius: 10, fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' },
-  btnSec: { background: '#fff', color: '#475569', border: '1.5px solid #E2E8F0', padding: '10px 24px', borderRadius: 10, fontSize: 14, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' },
 };
 
 function StarInput({ rating, onChange }) {
@@ -39,7 +38,7 @@ function getWorkshopIdForSession(session, fallbackBatches) {
   return first?.workshopId?._id || '';
 }
 
-export default function TraineeWorkshopFeedback() {
+export default function TraineeFeedbackPage() {
   const token = useSelector(s => s.auth?.token || '');
   const [workshops, setWorkshops] = useState([]);
   const [completedSessions, setCompletedSessions] = useState([]);
@@ -65,36 +64,101 @@ export default function TraineeWorkshopFeedback() {
         setLoading(true);
         setError('');
         const headers = { Authorization: `Bearer ${token}` };
-        const wsRes = await axios.get(`${API}/api/trainee/workshop-batches`, { headers });
-        const batches = wsRes.data?.batches || [];
-        setWorkshops(batches);
 
-        const sessRes = await axios.get(`${API}/api/trainee/workshop-sessions?status=completed`, { headers });
-        const allSessions = sessRes.data?.sessions || [];
-        const completed = allSessions.filter(s => String(s.status).toLowerCase() === 'completed');
-        setCompletedSessions(completed);
+        // Fetch workshop batches and completed workshop sessions
+        let lmsSessions = [];
+        let workshopSessions = [];
+        let allFeedback = [];
 
-        if (completed.length > 0 && !selectedSession) {
-          setSelectedSession(completed[0]._id);
+        try {
+          const wsRes = await axios.get(`${API}/api/trainee/workshop-batches`, { headers });
+          const batches = wsRes.data?.batches || [];
+          setWorkshops(batches);
+
+          const sessRes = await axios.get(`${API}/api/trainee/workshop-sessions?status=completed`, { headers });
+          workshopSessions = (sessRes.data?.sessions || []).filter(s => String(s.status).toLowerCase() === 'completed');
+        } catch (e) {
+          console.warn('Workshop data load:', e.message);
         }
 
-        if (completed.length > 0) {
-          const fbRes = await axios.get(`${API}/api/trainee/workshop-feedback`, { headers }).catch(() => ({ data: { feedback: [] } }));
-          const existing = fbRes.data?.feedback || [];
-          if (existing.length > 0) {
-            setFeedback(existing[0]);
+        // Fetch LMS completed sessions
+        try {
+          const lmsRes = await axios.get(`${API}/api/trainee/sessions?status=completed`, { headers });
+          lmsSessions = (lmsRes.data?.sessions || []).filter(s => String(s.status).toLowerCase() === 'completed');
+        } catch (e) {
+          console.warn('LMS data load:', e.message);
+        }
+
+        const merged = [
+          ...lmsSessions.map(s => ({ ...s, feedbackType: 'lms' })),
+          ...workshopSessions.map(s => ({ ...s, feedbackType: 'workshop' })),
+        ];
+        setCompletedSessions(merged);
+
+        if (merged.length > 0 && !selectedSession) {
+          setSelectedSession(merged[0]._id);
+        }
+
+        // Fetch existing feedback (both LMS and Workshop)
+        try {
+          const [lmsFb, wsFb] = await Promise.all([
+            axios.get(`${API}/api/trainee/lms-feedback`, { headers }).catch(() => ({ data: { feedback: [] } })),
+            axios.get(`${API}/api/trainee/workshop-feedback`, { headers }).catch(() => ({ data: { feedback: [] } })),
+          ]);
+          allFeedback = [...(lmsFb.data?.feedback || []), ...(wsFb.data?.feedback || [])];
+        } catch (e) {
+          console.warn('Feedback fetch:', e.message);
+        }
+
+        if (merged.length > 0 && allFeedback.length > 0) {
+          const firstSessionId = merged[0]._id;
+          const existing = allFeedback.find(f => String(f.sessionId?._id || f.sessionId) === String(firstSessionId));
+          if (existing) {
+            setFeedback(existing);
             setSubmitted(true);
           }
         }
       } catch (err) {
-        console.error('Failed to load workshop data:', err);
-        setError(err.response?.data?.message || 'Failed to load workshop data. Please try again.');
+        console.error('Failed to load feedback data:', err);
+        setError(err.response?.data?.message || 'Failed to load sessions. Please try again.');
       } finally {
         setLoading(false);
       }
     };
+
     if (token) fetchData();
   }, [token]);
+
+  const selectedSessionObj = completedSessions.find(s => String(s._id) === String(selectedSession));
+  const selectedType = selectedSessionObj?.feedbackType || 'lms';
+
+  const handleSessionChange = (e) => {
+    const newId = e.target.value;
+    setSelectedSession(newId);
+    const newObj = completedSessions.find(s => String(s._id) === String(newId));
+    const newType = newObj?.feedbackType || 'lms';
+
+    // Check if feedback already exists for this session
+    const checkExisting = async () => {
+      try {
+        const headers = { Authorization: `Bearer ${token}` };
+        if (newType === 'workshop') {
+          const res = await axios.get(`${API}/api/trainee/workshop-feedback`, { headers });
+          const existing = (res.data?.feedback || []).find(f => String(f.sessionId?._id || f.sessionId) === String(newId));
+          if (existing) { setFeedback(existing); setSubmitted(true); }
+          else { setFeedback(null); setSubmitted(false); }
+        } else {
+          const res = await axios.get(`${API}/api/trainee/lms-feedback`, { headers });
+          const existing = (res.data?.feedback || []).find(f => String(f.sessionId?._id || f.sessionId) === String(newId));
+          if (existing) { setFeedback(existing); setSubmitted(true); }
+          else { setFeedback(null); setSubmitted(false); }
+        }
+      } catch (e) {
+        setFeedback(null); setSubmitted(false);
+      }
+    };
+    checkExisting();
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -107,13 +171,11 @@ export default function TraineeWorkshopFeedback() {
 
     try {
       const headers = { Authorization: `Bearer ${token}` };
-      const sessionId = selectedSession || completedSessions[0]?._id;
+      const sessionId = selectedSession;
       const session = completedSessions.find(s => String(s._id) === String(sessionId));
-      const resolvedWorkshopId = getWorkshopIdForSession(session, workshops);
 
       const payload = {
         sessionId,
-        workshopId: resolvedWorkshopId,
         overallRating: form.overallRating,
         trainerRating: form.trainerRating,
         contentRating: form.contentRating,
@@ -123,12 +185,19 @@ export default function TraineeWorkshopFeedback() {
         suggestions: form.suggestions,
       };
 
-      const res = await axios.post(`${API}/api/trainee/workshop-feedback`, payload, { headers });
+      let res;
+      if (session?.feedbackType === 'workshop') {
+        payload.workshopId = getWorkshopIdForSession(session, workshops);
+        res = await axios.post(`${API}/api/trainee/workshop-feedback`, payload, { headers });
+      } else {
+        res = await axios.post(`${API}/api/trainee/lms-feedback`, payload, { headers });
+      }
+
       setSubmitted(true);
       setFeedback(res.data?.feedback || { ...form, _id: 'temp' });
     } catch (err) {
       if (err.response?.status === 409) {
-        setError('You have already submitted feedback for this workshop.');
+        setError('You have already submitted feedback for this session.');
         setSubmitted(true);
       } else {
         setError(err.response?.data?.message || 'Failed to submit feedback. Please try again.');
@@ -138,11 +207,18 @@ export default function TraineeWorkshopFeedback() {
     }
   };
 
+  const handleNewFeedback = () => {
+    setForm({ overallRating: 0, trainerRating: 0, contentRating: 0, audioRating: 0, videoRating: 0, comment: '', suggestions: '' });
+    setSubmitted(false);
+    setFeedback(null);
+    setError('');
+  };
+
   if (loading) {
     return (
       <div style={S.page}>
         <div style={{ textAlign: 'center', padding: 60 }}>
-          <div style={{ fontSize: 14, color: '#64748B' }}>Loading your workshop sessions…</div>
+          <div style={{ fontSize: 14, color: '#64748B' }}>Loading your sessions…</div>
         </div>
       </div>
     );
@@ -160,19 +236,7 @@ export default function TraineeWorkshopFeedback() {
     );
   }
 
-  if (completedSessions.length === 0 && !submitted) {
-    return (
-      <div style={S.page}>
-        <div style={{ textAlign: 'center', padding: 60 }}>
-          <div style={{ fontSize: 48, marginBottom: 16 }}>📝</div>
-          <h2 style={{ color: '#0F172A', fontWeight: 700 }}>No Completed Sessions Yet</h2>
-          <p style={{ color: '#64748B', marginTop: 8 }}>
-            Feedback will be available here after your workshop sessions are completed.
-          </p>
-        </div>
-      </div>
-    );
-  }
+  const typeLabel = selectedType === 'workshop' ? 'Workshop' : 'LMS';
 
   if (submitted && feedback) {
     const overallRating = feedback.overallRating || feedback.rating || 0;
@@ -187,7 +251,7 @@ export default function TraineeWorkshopFeedback() {
           <div style={{ fontSize: 48, marginBottom: 16 }}>✅</div>
           <h2 style={{ color: '#0F172A', fontWeight: 700, marginBottom: 8 }}>Feedback Submitted</h2>
           <p style={{ color: '#64748B', marginBottom: 20 }}>
-            Thank you for your feedback! Your responses help us improve the workshop experience.
+            Thank you for your feedback! Your responses help us improve the {typeLabel} experience.
           </p>
           <div style={{ background: '#F0FDF4', borderRadius: 12, padding: 16, marginBottom: 16 }}>
             <div style={{ fontWeight: 600, color: '#065F46', marginBottom: 8 }}>Your Ratings</div>
@@ -204,6 +268,25 @@ export default function TraineeWorkshopFeedback() {
               "{feedback.comment}"
             </div>
           )}
+          {completedSessions.length > 1 && (
+            <button onClick={handleNewFeedback} style={{ ...S.btnPri, background: '#fff', color: '#6366f1', border: '1px solid #e0e7ff', marginTop: 20 }}>
+              Submit Another
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  if (completedSessions.length === 0 && !submitted) {
+    return (
+      <div style={S.page}>
+        <div style={{ textAlign: 'center', padding: 60 }}>
+          <div style={{ fontSize: 48, marginBottom: 16 }}>📝</div>
+          <h2 style={{ color: '#0F172A', fontWeight: 700 }}>No Completed Sessions Yet</h2>
+          <p style={{ color: '#64748B', marginTop: 8 }}>
+            Feedback will be available here after your sessions are completed.
+          </p>
         </div>
       </div>
     );
@@ -213,7 +296,7 @@ export default function TraineeWorkshopFeedback() {
     <div style={S.page}>
       <div style={{ maxWidth: 700, margin: '0 auto' }}>
         <div style={{ marginBottom: 24 }}>
-          <h1 style={{ fontSize: 24, fontWeight: 800, color: '#0F172A', margin: 0 }}>Workshop Feedback</h1>
+          <h1 style={{ fontSize: 24, fontWeight: 800, color: '#0F172A', margin: 0 }}>Feedback</h1>
           <p style={{ color: '#64748B', margin: '4px 0 0', fontSize: 14 }}>
             Help us improve by sharing your experience. Your feedback is anonymous.
           </p>
@@ -226,13 +309,15 @@ export default function TraineeWorkshopFeedback() {
         )}
 
         <form onSubmit={handleSubmit} style={{ ...S.card, padding: 28 }}>
-          {/* Session selector */}
+          {/* Session selector with type indicator */}
           {completedSessions.length > 1 && (
             <div style={{ marginBottom: 24 }}>
-              <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#64748B', marginBottom: 6 }}>Session</label>
-              <select value={selectedSession} onChange={e => setSelectedSession(e.target.value)} style={{ ...S.input, width: '100%' }}>
+              <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#64748B', marginBottom: 6 }}>Session ({typeLabel})</label>
+              <select value={selectedSession} onChange={handleSessionChange} style={{ ...S.input, width: '100%' }}>
                 {completedSessions.map(s => (
-                  <option key={s._id} value={s._id}>{s.title} - {new Date(s.scheduledAt).toLocaleDateString()}</option>
+                  <option key={s._id} value={s._id}>
+                    [{s.feedbackType === 'workshop' ? 'Workshop' : 'LMS'}] {s.title} - {new Date(s.scheduledAt).toLocaleDateString()}
+                  </option>
                 ))}
               </select>
             </div>
@@ -268,7 +353,7 @@ export default function TraineeWorkshopFeedback() {
             <textarea
               value={form.comment}
               onChange={e => setForm(f => ({ ...f, comment: e.target.value }))}
-              placeholder="Share your thoughts about the workshop..."
+              placeholder="Share your thoughts about the session..."
               rows={3}
               style={{ ...S.input, resize: 'vertical', minHeight: 80 }}
             />

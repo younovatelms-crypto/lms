@@ -66,6 +66,7 @@ export default function AdminWorkshopFeedback() {
   const [feedback, setFeedback] = useState([]);
   const [workshops, setWorkshops] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [fWorkshop, setFWorkshop] = useState('all');
   const [fRating, setFRating] = useState('all');
@@ -85,12 +86,16 @@ export default function AdminWorkshopFeedback() {
         setFeedback(allFeedback);
       } catch (err) {
         console.error('Failed to load feedback:', err);
+        setError(err.response?.data?.message || 'Failed to load feedback data.');
       } finally {
         setLoading(false);
       }
     };
     if (token) fetchData();
   }, [token]);
+
+  // Total registrations for pending calculation (must be before stats useMemo)
+  const allWorkshopsTotal = workshops.reduce((a, w) => a + (w.registrationCount || 0), 0);
 
   const stats = useMemo(() => {
     const total = feedback.length;
@@ -102,10 +107,7 @@ export default function AdminWorkshopFeedback() {
     }));
     const pending = allWorkshopsTotal - total;
     return { total, avgRating, avgTrainer, dist, pending: Math.max(0, pending) };
-  }, [feedback]);
-
-  // Total registrations for pending calculation
-  const allWorkshopsTotal = workshops.reduce((a, w) => a + (w.registrationCount || 0), 0);
+  }, [feedback, allWorkshopsTotal]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -148,7 +150,13 @@ export default function AdminWorkshopFeedback() {
         </button>
       </div>
 
-      {/* KPI Cards */}
+      {error && (
+    <div style={{ background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: 10, padding: '12px 16px', marginBottom: 16, fontSize: 13, color: '#B91C1C' }}>
+      ⚠️ {error}
+    </div>
+  )}
+
+  {/* KPI Cards */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 14, marginBottom: 20 }}>
         <KPICard title="Average Rating"  value={stats.avgRating}   icon="star"         accent="#F59E0B" sub="Out of 5.0" />
         <KPICard title="Responses"       value={stats.total}       icon="message"      accent="#3B82F6" sub="Total submitted" />

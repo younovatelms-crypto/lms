@@ -279,6 +279,15 @@ const authSlice = createSlice({
       state.isAuthenticated = true;
       persistToken(token);
     },
+
+    // Called by axios interceptor after silent token refresh — updates token
+    // without clearing the user object so the UI stays on the current page.
+    setToken(state, action) {
+      state.token           = action.payload;
+      state.isAuthenticated = !!action.payload;
+      if (action.payload) persistToken(action.payload);
+      else clearToken();
+    },
   },
 
   extraReducers: (builder) => {
@@ -439,6 +448,6 @@ export const selectToken           = (state) => state.auth.token;
 // =============================================================================
 // NAMED ACTIONS + DEFAULT EXPORT
 // =============================================================================
-export const { clearError, logout, setCredentials } = authSlice.actions;
+export const { clearError, logout, setCredentials, setToken } = authSlice.actions;
 
 export default authSlice.reducer;

@@ -1,5 +1,6 @@
 // Trainer Recorded Videos — lists recordings for the trainer's own sessions
 import React, { useEffect, useState, useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import axios from 'axios';
 
@@ -49,11 +50,14 @@ function fmtDuration(sec) {
 
 export default function TrainerRecordings() {
   const token = useSelector(s => s.auth?.token || '');
+  const [searchParams] = useSearchParams();
+  const urlSessionType = searchParams.get('sessionType') || '';
   const [recordings, setRecordings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [fStatus, setFStatus] = useState('');
+  const [fSessionType, setFSessionType] = useState(urlSessionType || 'all');
 
   const loadData = () => {
     if (!token) return;
@@ -72,18 +76,22 @@ export default function TrainerRecordings() {
     const q = search.trim().toLowerCase();
     return recordings.filter(r => {
       const session = r.sessionId?.title || '';
+      const sessionType = r.sessionId?.sessionType || '';
       return (
         (!q || session.toLowerCase().includes(q)) &&
-        (!fStatus || r.status === fStatus)
+        (!fStatus || r.status === fStatus) &&
+        (fSessionType === 'all' || sessionType === fSessionType)
       );
     });
-  }, [recordings, search, fStatus]);
+  }, [recordings, search, fStatus, fSessionType]);
+
+  const isWorkshopOnly = fSessionType === 'WORKSHOP';
 
   return (
     <div style={S.page}>
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 20, flexWrap: 'wrap', gap: 12 }}>
         <div>
-          <h2 style={{ margin: 0, fontSize: 22, fontWeight: 800, color: '#0F172A' }}>Recorded Videos</h2>
+          <h2 style={{ margin: 0, fontSize: 22, fontWeight: 800, color: '#0F172A' }}>{isWorkshopOnly ? 'Workshop Recordings' : 'Recorded Videos'}</h2>
           <p style={{ margin: '4px 0 0', fontSize: 13, color: '#64748B' }}>
             {recordings.length} recording{recordings.length !== 1 ? 's' : ''} from your sessions.
           </p>
@@ -99,15 +107,19 @@ export default function TrainerRecordings() {
         </div>
       )}
 
-      <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 10, marginBottom: 16 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: 10, marginBottom: 16 }}>
         <div style={{ position: 'relative' }}>
           <i className="ti ti-search" style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: '#94A3B8', fontSize: 14 }} />
           <input style={{ ...S.input, paddingLeft: 32 }} value={search} onChange={e => setSearch(e.target.value)} placeholder="Search session…" />
         </div>
+        <select style={S.input} value={fSessionType} onChange={e => setFSessionType(e.target.value)}>
+          <option value="all">All Types</option>
+          <option value="WORKSHOP">Workshop Only</option>
+          <option value="LMS">LMS Only</option>
+        </select>
         <select style={S.input} value={fStatus} onChange={e => setFStatus(e.target.value)}>
           <option value="">Status: All</option>
-          {['none','starting','recording','processing','available','failed','aborted'].map(st => <option key={st} value={st}>{st}</option>)}
-        </select>
+          {['none','starting','recording','processing','available','failed','aborted'].map(st => <option key={st} value={st}>{st}</option>)}</select>
       </div>
 
       <div style={{ ...S.card, overflow: 'hidden' }}>

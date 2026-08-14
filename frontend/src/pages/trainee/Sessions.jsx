@@ -162,6 +162,7 @@ export default function TraineeSessions() {
     const id = active?.connection?.id || active?.session?._id;
     if (id) dispatch(leaveSession({ id }));
     dispatch(clearConnection());
+    dispatch(fetchMyLmsSessions());
     setActive(null);
   };
 
