@@ -102,7 +102,7 @@ async function startRecording(roomName) {
     return info?.egressId || '';
   } catch (err) {
     console.error('startRecording failed:', err.message);
-    return '';
+    throw err;
   }
 }
 

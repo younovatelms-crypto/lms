@@ -170,10 +170,7 @@ router.post('/register', async (req, res) => {
     if (existing)
       return res.status(409).json({ success: false, message: 'Already registered for this workshop.' });
 
-    // ── Check User collection for duplicate email (case-insensitive) ──────────
     const existingUser = await User.findOne({ email: normalEmail }).lean();
-    if (existingUser)
-      return res.status(409).json({ success: false, message: 'An account with this email already exists. Please sign in instead.' });
 
     // ── Link to existing User account if one matches this email ────────────────
     const userId = existingUser?._id || null;

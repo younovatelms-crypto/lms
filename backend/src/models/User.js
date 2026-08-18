@@ -115,6 +115,8 @@ userSchema.index({ email: 1 }, { unique: true });
 userSchema.index({ role: 1, isActive: 1 });
 userSchema.index({ batchIds: 1 });
 userSchema.index({ placementStatus: 1 });
+userSchema.index({ role: 1, placementStatus: 1 });
+userSchema.index({ role: 1, createdAt: -1 });
 
 // ── Hash password before save ─────────────────────────────────────────────────
 userSchema.pre('save', async function (next) {

@@ -45,7 +45,7 @@ export default function LiveWorkshop() {
   const [announcement, setAnnouncement]   = useState('');
   const [announcements, setAnnouncements] = useState([]);
   const [copied, setCopied]               = useState(false);
-  const [recording, setRecording]         = useState({ status: 'none', loading: false });
+  const [recording, setRecording]         = useState({ status: 'none', loading: false, error: '' });
 
   const selected = workshops.find(w => w._id === selectedId) || workshops[0] || null;
 
@@ -96,29 +96,31 @@ export default function LiveWorkshop() {
 
    const handleRecordingStart = async () => {
     if (!sessionId) return;
-    setRecording(r => ({ ...r, loading: true }));
+    setRecording(r => ({ ...r, loading: true, error: '' }));
     try {
       await axios.post(`${process.env.REACT_APP_API_BASE_URL || 'http://localhost:8080'}/api/workshop-sessions/${sessionId}/recording/start`, {}, {
         headers: { Authorization: `Bearer ${authToken}` },
       });
-      setRecording({ status: 'recording', loading: false });
+      setRecording({ status: 'recording', loading: false, error: '' });
     } catch (err) {
       console.error('Failed to start recording:', err);
-      setRecording({ status: 'none', loading: false });
+      const message = err.response?.data?.message || 'Failed to start recording';
+      setRecording({ status: 'none', loading: false, error: message });
     }
   };
 
-  const handleRecordingStop = async () => {
+   const handleRecordingStop = async () => {
     if (!sessionId) return;
-    setRecording(r => ({ ...r, loading: true }));
+    setRecording(r => ({ ...r, loading: true, error: '' }));
     try {
       await axios.post(`${process.env.REACT_APP_API_BASE_URL || 'http://localhost:8080'}/api/workshop-sessions/${sessionId}/recording/stop`, {}, {
         headers: { Authorization: `Bearer ${authToken}` },
       });
-      setRecording({ status: 'processing', loading: false });
+      setRecording({ status: 'processing', loading: false, error: '' });
     } catch (err) {
       console.error('Failed to stop recording:', err);
-      setRecording(r => ({ ...r, loading: false }));
+      const message = err.response?.data?.message || 'Failed to stop recording';
+      setRecording({ status: 'recording', loading: false, error: message });
     }
   };
 
@@ -203,12 +205,17 @@ export default function LiveWorkshop() {
                       <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#dc2626', animation: 'pulse 1s infinite' }} /> Recording
                     </span>
                   )}
-                  {recording.status === 'processing' && (
-                    <span style={{ display: 'flex', alignItems: 'center', gap: 5, background: '#dbeafe', color: '#1e40af', fontSize: '0.72rem', fontWeight: 700, padding: '3px 10px', borderRadius: 99 }}>
-                      Processing
-                    </span>
-                  )}
-                </div>
+                   {recording.status === 'processing' && (
+                     <span style={{ display: 'flex', alignItems: 'center', gap: 5, background: '#dbeafe', color: '#1e40af', fontSize: '0.72rem', fontWeight: 700, padding: '3px 10px', borderRadius: 99 }}>
+                       Processing
+                     </span>
+                   )}
+                   {recording.error && (
+                     <span style={{ display: 'flex', alignItems: 'center', gap: 5, background: '#fef2f2', color: '#dc2626', fontSize: '0.72rem', fontWeight: 700, padding: '3px 10px', borderRadius: 99 }}>
+                       ⚠ {recording.error}
+                     </span>
+                   )}
+                 </div>
                 <h2 style={{ fontSize: '1.2rem', fontWeight: 800, color: C.text1, margin: '0 0 4px' }}>
                   {workshopSession?.title || selected.title}
                 </h2>

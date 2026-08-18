@@ -1,53 +1,35 @@
 const mongoose = require('mongoose');
-const path = require('path');
-require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
 
-async function check() {
-  await mongoose.connect(process.env.MONGODB_URI || 'mongodb://localhost:27017/younovate_lms');
-  const db = mongoose.connection.db;
-  const collections = await db.listCollections().toArray();
-  console.log('Collections:', collections.map(c => c.name).join(', '));
-  
-  const relevant = ['workshops', 'workshopRegistrations', 'workshopBatches', 'sessions', 'users', 'workshopattendances', 'workshopcertificates', 'workshopresources', 'workshopfeedbacks'];
-  for (const name of relevant) {
-    try {
-      const count = await db.collection(name).countDocuments();
-      console.log(`  ${name}: ${count} docs`);
-    } catch(e) {
-      console.log(`  ${name}: collection not found`);
-    }
-  }
-  
-  // Check workshops
-  const workshops = await db.collection('workshops').find().limit(3).toArray();
-  console.log('\nWorkshops:');
-  workshops.forEach(w => console.log(`  ${w._id} | ${w.title} | status:${w.status} | published:${w.published} | regOpen:${w.registrationOpen}`));
-  
-  // Check users by role
-  const admins = await db.collection('users').find({role: 'admin'}).limit(3).toArray();
-  console.log('\nAdmins:');
-  admins.forEach(u => console.log(`  ${u._id} | ${u.name} | ${u.email}`));
-  
-  const trainers = await db.collection('users').find({role: 'trainer', isActive: true}).limit(3).toArray();
-  console.log('\nActive Trainers:');
-  trainers.forEach(u => console.log(`  ${u._id} | ${u.name} | ${u.email}`));
-  
-  // Check registrations
-  const regs = await db.collection('workshopRegistrations').find().limit(5).toArray();
-  console.log('\nRegistrations:');
-  regs.forEach(r => console.log(`  ${r._id} | ${r.fullName} | ${r.email} | status:${r.registrationStatus} | userId:${r.userId || 'null'}`));
-  
-  // Check batches
-  const batches = await db.collection('workshopBatches').find().limit(5).toArray();
-  console.log('\nBatches:');
-  batches.forEach(b => console.log(`  ${b._id} | ${b.batchName} | students:${(b.students||[]).length} | trainerId:${b.trainerId || 'null'}`));
-  
-  // Check workshop sessions
-  const sessions = await db.collection('sessions').find({sessionType: 'WORKSHOP'}).limit(5).toArray();
-  console.log('\nWorkshop Sessions:');
-  sessions.forEach(s => console.log(`  ${s._id} | ${s.title} | status:${s.status} | workshopBatchId:${s.workshopBatchId || 'null'} | scheduledAt:${s.scheduledAt}`));
-  
+async function main() {
+  const uri = process.env.MONGODB_URI || 'mongodb+srv://preethikanaik2_db_user:YounovateAtlas2026@cluster0.qfoml2r.mongodb.net/younovate_lms';
+  await mongoose.connect(uri, { dbName: 'younovate_lms' });
+  console.log('Connected to:', mongoose.connection.name);
+
+  const User = require('../src/models/User');
+  const Batch = require('../src/models/Batch');
+  const Session = require('../src/models/Session');
+  const Registration = require('../src/models/Registration');
+  const Attendance = require('../src/models/Attendance');
+
+  console.log('\n=== Collection Counts ===');
+  console.log('Users:', await User.countDocuments({}));
+  console.log('Trainees:', await User.countDocuments({ role: 'trainee', isActive: true }));
+  console.log('Trainers:', await User.countDocuments({ role: 'trainer', isActive: true }));
+  console.log('Batches:', await Batch.countDocuments({}));
+  console.log('Sessions:', await Session.countDocuments({}));
+  console.log('Registrations:', await Registration.countDocuments({}));
+  console.log('Attendance:', await Attendance.countDocuments({}));
+
+  console.log('\n=== Session types ===');
+  const types = await Session.aggregate([{ $group: { _id: '$sessionType', count: { $sum: 1 } } }]);
+  types.forEach(t => console.log(`  ${t._id}: ${t.count}`));
+
+  console.log('\n=== Batch statuses ===');
+  const batchStatuses = await Batch.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]);
+  batchStatuses.forEach(t => console.log(`  ${t._id}: ${t.count}`));
+
   await mongoose.disconnect();
+  process.exit(0);
 }
-check().catch(e => { console.error(e); process.exit(1); });
 
+main().catch(e => { console.error(e); process.exit(1); });

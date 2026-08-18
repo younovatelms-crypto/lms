@@ -43,7 +43,7 @@ router.get('/dashboard', async (req, res) => {
         .populate('batchId', 'name').limit(3),
       Assignment.countDocuments({ createdBy: trainerId, 'submissions.status': 'submitted' }),
       User.countDocuments({ role: 'trainee', isActive: true }),
-      User.find({ role: 'trainee', isActive: true }).select('-password').populate('batchIds', 'name').lean(),
+      User.find({ role: 'trainee', isActive: true }).select('-password').populate('batchIds', 'name').limit(100).lean(),
 
       WorkshopBatch.find({ trainerId })
         .populate('workshopId', 'title date mode status')
