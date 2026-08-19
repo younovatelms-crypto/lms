@@ -51,6 +51,7 @@ export default function LiveRoom({
   const [recordingState, setRecordingState] = useState('none'); // none|recording|processing
   const [recordingLoading, setRecordingLoading] = useState(false);
   const [recordingError, setRecordingError] = useState('');
+  const [recordingTimer, setRecordingTimer] = useState(0);
   const [lockState, setLockState] = useState(false);
   const [chatEnabled, setChatEnabled] = useState(true);
   const [screenShareEnabled, setScreenShareEnabled] = useState(true);
@@ -102,6 +103,16 @@ export default function LiveRoom({
       .catch(() => {});
   }, [sessionId, authToken, sessionType]);
 
+  // Recording timer — counts only while recording is active
+  useEffect(() => {
+    if (recordingState !== 'recording') return;
+    setRecordingTimer(0);
+    const id = setInterval(() => {
+      setRecordingTimer(t => t + 1);
+    }, 1000);
+    return () => clearInterval(id);
+  }, [recordingState]);
+
   const toggleFullScreen = useCallback(() => {
     if (!containerRef.current) return;
     if (!document.fullscreenElement) {
@@ -140,7 +151,12 @@ export default function LiveRoom({
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <span className="font-semibold truncate text-sm sm:text-base" style={{ color: '#fff' }}>{title}</span>
           <span style={styles.timer}>{fmtTimer(meetingTimer)}</span>
-          {recordingState === 'recording' && <span style={{ ...styles.recBadge, background: '#7f1d1d' }}>● REC</span>}
+          {recordingState === 'recording' && (
+            <>
+              <span style={{ ...styles.recBadge, background: '#7f1d1d' }}>● REC</span>
+              <span style={styles.timer}>{fmtTimer(recordingTimer)}</span>
+            </>
+          )}
           {recordingState === 'processing' && <span style={{ ...styles.recBadge, background: '#78350f', color: '#fbbf24' }}>Processing…</span>}
           <span style={styles.qualityBadge}>{connectionQuality === 'good' ? '🟢' : connectionQuality === 'fair' ? '🟡' : '🔴'}</span>
         </div>

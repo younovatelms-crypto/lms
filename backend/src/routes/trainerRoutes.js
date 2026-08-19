@@ -398,13 +398,19 @@ const stopRecordingSession = async (req, res) => {
     }
     const { stopRecording } = require('../services/livekitService');
     const Recording = require('../models/Recording');
+    const existingRecording = await Recording.findOne({ egressId: session.egressId }).lean();
+    if (existingRecording && existingRecording.status === 'completed') {
+      return res.status(409).json({ success: false, message: 'Recording has already completed' });
+    }
     try { await stopRecording(session.egressId); } catch (_) { /* webhook will finalise */ }
     session.recordingStatus = 'processing';
     await session.save();
 
     const endedAt = new Date();
     let durationSeconds = 0;
-    if (session.startedAt) {
+    if (existingRecording && existingRecording.startedAt) {
+      durationSeconds = Math.round((endedAt.getTime() - new Date(existingRecording.startedAt).getTime()) / 1000);
+    } else if (session.startedAt) {
       durationSeconds = Math.round((endedAt.getTime() - new Date(session.startedAt).getTime()) / 1000);
     }
     await Recording.findOneAndUpdate(
@@ -441,10 +447,14 @@ router.get('/recordings', async (req, res) => {
         const relPath = url.replace(/^https?:\/\/[^\/]+/, '').replace(/^\/+/, '').replace(/^recordings\//, '').replace(/^out\//, '').replace(/^\/+/, '');
         url = `${baseUrl}/recordings/${relPath}`;
       }
+      if (!url && r.filename) {
+        const relPath = r.filename.replace(/^\/out\//, '').replace(/^\/+/, '');
+        url = `${baseUrl}/recordings/${relPath}`;
+      }
       if ((r.status === 'available' || r.status === 'completed') && r.filename) {
         const relPath = r.filename.replace(/^\/out\//, '').replace(/^\/+/, '');
         const filePath = path.join(recordingsDir, relPath);
-        playable = fs.existsSync(filePath);
+        playable = fs.existsSync(filePath) && fs.statSync(filePath).size > 0;
       }
       return { ...r, url, playable };
     });
@@ -475,15 +485,19 @@ router.get('/recordings/:id', async (req, res) => {
       const relPath = url.replace(/^https?:\/\/[^\/]+/, '').replace(/^\/+/, '').replace(/^recordings\//, '').replace(/^out\//, '').replace(/^\/+/, '');
       url = `${baseUrl}/recordings/${relPath}`;
     }
+    if (!url && recording.filename) {
+      const relPath = recording.filename.replace(/^\/out\//, '').replace(/^\/+/, '');
+      url = `${baseUrl}/recordings/${relPath}`;
+    }
     if ((recording.status === 'available' || recording.status === 'completed') && recording.filename) {
       const recordingsDir = path.join(__dirname, '..', '..', '..', 'lms-recordings');
       let relPath = recording.filename.replace(/^\/out\//, '').replace(/^\/+/, '');
       const filePath = path.join(recordingsDir, relPath);
-      playable = fs.existsSync(filePath);
+      playable = fs.existsSync(filePath) && fs.statSync(filePath).size > 0;
       if (!playable && recording.url && recording.url.startsWith('/out/')) {
         const normalizedRel = recording.url.replace(/^\/out\//, '').replace(/^\/+/, '');
         url = `${baseUrl}/recordings/${normalizedRel}`;
-        playable = fs.existsSync(path.join(recordingsDir, normalizedRel));
+        playable = fs.existsSync(path.join(recordingsDir, normalizedRel)) && fs.statSync(path.join(recordingsDir, normalizedRel)).size > 0;
       }
     }
 

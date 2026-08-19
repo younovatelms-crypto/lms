@@ -58,6 +58,19 @@ export const startWorkshop = createAsyncThunk(
   }
 );
 
+// Join an already-live Workshop SESSION (returns LiveKit token)
+export const joinWorkshopSession = createAsyncThunk(
+  'trainerWorkshop/join',
+  async (sessionId, { getState, rejectWithValue }) => {
+    try {
+      const { data } = await axios.post(`${API}/api/workshop-sessions/${sessionId}/join`, {}, auth(getState));
+      return { sessionId, ...data };
+    } catch (err) {
+      return rejectWithValue(err.response?.data?.message || err.message);
+    }
+  }
+);
+
 // End a Workshop SESSION
 export const endWorkshop = createAsyncThunk(
   'trainerWorkshop/end',
@@ -286,7 +299,7 @@ const trainerWorkshopSlice = createSlice({
       .addCase(fetchWorkshopDetail.fulfilled, (s, a) => { s.detailStatus = 'succeeded'; s.detail = a.payload?.workshop || a.payload; })
       .addCase(fetchWorkshopDetail.rejected,  s => { s.detailStatus = 'failed'; });
 
-    // Start / End
+    // Start / End / Join
     builder
       .addCase(startWorkshop.pending,   s => { s.actionStatus = 'loading'; s.actionError = null; })
       .addCase(startWorkshop.fulfilled, (s, a) => {
@@ -294,7 +307,6 @@ const trainerWorkshopSlice = createSlice({
         if (a.payload?.token) {
           s.liveConnection = { token: a.payload.token, url: a.payload.url, roomName: a.payload.roomName };
         }
-        // Update the session status in the workshops list if present
         const sess = a.payload?.session;
         if (sess?._id) {
           const i = s.workshops.findIndex(w => w._id === sess._id || w.batchId === sess.workshopBatchId);
@@ -302,6 +314,14 @@ const trainerWorkshopSlice = createSlice({
         }
       })
       .addCase(startWorkshop.rejected,  (s, a) => { s.actionStatus = 'failed'; s.actionError = a.payload; })
+      .addCase(joinWorkshopSession.pending,   s => { s.actionStatus = 'loading'; s.actionError = null; })
+      .addCase(joinWorkshopSession.fulfilled, (s, a) => {
+        s.actionStatus = 'succeeded';
+        if (a.payload?.token) {
+          s.liveConnection = { token: a.payload.token, url: a.payload.url, roomName: a.payload.roomName, sessionId: a.payload.sessionId };
+        }
+      })
+      .addCase(joinWorkshopSession.rejected,  (s, a) => { s.actionStatus = 'failed'; s.actionError = a.payload; })
       .addCase(endWorkshop.pending,     s => { s.actionStatus = 'loading'; s.actionError = null; })
       .addCase(endWorkshop.fulfilled,   (s, a) => {
         s.actionStatus = 'succeeded';

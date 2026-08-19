@@ -227,15 +227,24 @@ const endSession = async (req, res) => {
       try {
         const Recording = require('../models/Recording');
         const endedAt = new Date();
+        const recording = await Recording.findOne({ egressId: session.egressId }).lean();
         let durationSeconds = 0;
-        if (session.startedAt) {
+        if (recording && recording.startedAt) {
+          durationSeconds = Math.round((endedAt.getTime() - new Date(recording.startedAt).getTime()) / 1000);
+        } else if (session.startedAt) {
           durationSeconds = Math.round((endedAt.getTime() - new Date(session.startedAt).getTime()) / 1000);
         }
         await Recording.findOneAndUpdate(
           { egressId: session.egressId },
-          { $set: { status: 'processing', endedAt, durationSeconds } },
+          { $set: { endedAt, durationSeconds } },
           { new: true }
         );
+        if (recording && recording.status !== 'completed') {
+          await Recording.findOneAndUpdate(
+            { egressId: session.egressId },
+            { $set: { status: 'processing' } }
+          );
+        }
       } catch (_) {}
     }
 

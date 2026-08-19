@@ -4,6 +4,7 @@ import axios from 'axios';
 import {
   fetchTrainerWorkshops,
   startWorkshop,
+  joinWorkshopSession,
   endWorkshop,
   setSelectedWorkshop,
   clearLiveConnection,
@@ -80,18 +81,38 @@ export default function LiveWorkshop() {
     dispatch(setSelectedWorkshop(id));
   };
 
-  const handleStart = () => {
+  const handleStart = async () => {
     if (!sessionId) return;
-    dispatch(startWorkshop(sessionId));
+    try {
+      await dispatch(startWorkshop(sessionId)).unwrap();
+      dispatch(fetchWorkshopSessions());
+    } catch (err) {
+      console.error('Failed to start workshop session:', err);
+    }
   };
 
-  const handleEnd = () => {
+  const handleEnterRoom = async () => {
     if (!sessionId) return;
-    dispatch(endWorkshop(sessionId));
+    try {
+      await dispatch(joinWorkshopSession(sessionId)).unwrap();
+    } catch (err) {
+      console.error('Failed to join workshop session:', err);
+    }
+  };
+
+  const handleEnd = async () => {
+    if (!sessionId) return;
+    try {
+      await dispatch(endWorkshop(sessionId)).unwrap();
+      dispatch(fetchWorkshopSessions());
+    } catch (err) {
+      console.error('Failed to end workshop session:', err);
+    }
   };
 
   const handleLeave = () => {
     dispatch(clearLiveConnection());
+    dispatch(fetchWorkshopSessions());
   };
 
    const handleRecordingStart = async () => {
@@ -235,12 +256,12 @@ export default function LiveWorkshop() {
                     {actionStatus === 'loading' ? 'Starting…' : 'Go Live'}
                   </button>
                 )}
-                {isLive && (
-                  <>
-                    <button style={S.btnPri} onClick={handleStart} disabled={actionStatus === 'loading'} className="ws-btn">
-                      <i className="ti ti-video" style={{ fontSize: 14 }} />
-                      Enter Room
-                    </button>
+                 {isLive && (
+                   <>
+                     <button style={S.btnPri} onClick={handleEnterRoom} disabled={actionStatus === 'loading'} className="ws-btn">
+                       <i className="ti ti-video" style={{ fontSize: 14 }} />
+                       Enter Room
+                     </button>
                     {recording.status === 'none' && (
                       <button style={{ ...S.btnPri, background: '#dc2626' }} onClick={handleRecordingStart} disabled={recording.loading} className="ws-btn">
                         <i className="ti ti-device-floppy" style={{ fontSize: 14 }} />

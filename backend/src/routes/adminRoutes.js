@@ -460,11 +460,16 @@ router.get('/workshops/recordings', async (req, res) => {
         const relPath = url.replace(/^https?:\/\/[^\/]+/, '').replace(/^\/+/, '').replace(/^recordings\//, '').replace(/^out\//, '').replace(/^\/+/, '');
         url = `${baseUrl}/recordings/${relPath}`;
       }
+      if (!url && r.filename) {
+        const relPath = r.filename.replace(/^\/out\//, '').replace(/^\/+/, '');
+        url = `${baseUrl}/recordings/${relPath}`;
+      }
       let playable = false;
       if ((r.status === 'available' || r.status === 'completed') && r.filename) {
         const recordingsDir = path.join(__dirname, '..', '..', '..', 'lms-recordings');
         const relPath = r.filename.replace(/^\/out\//, '').replace(/^\/+/, '');
-        playable = fs.existsSync(path.join(recordingsDir, relPath));
+        const filePath = path.join(recordingsDir, relPath);
+        playable = fs.existsSync(filePath) && fs.statSync(filePath).size > 0;
       }
       return { ...r, url, playable, workshopName: sessionMap[r.sessionId?._id?.toString()] || '' };
     });
@@ -510,15 +515,19 @@ router.get('/workshops/recordings/:id', async (req, res) => {
       const relPath = url.replace(/^https?:\/\/[^\/]+/, '').replace(/^\/+/, '').replace(/^recordings\//, '').replace(/^out\//, '').replace(/^\/+/, '');
       url = `${baseUrl}/recordings/${relPath}`;
     }
+    if (!url && recording.filename) {
+      const relPath = recording.filename.replace(/^\/out\//, '').replace(/^\/+/, '');
+      url = `${baseUrl}/recordings/${relPath}`;
+    }
     if ((recording.status === 'available' || recording.status === 'completed') && recording.filename) {
       const recordingsDir = path.join(__dirname, '..', '..', '..', 'lms-recordings');
       let relPath = recording.filename.replace(/^\/out\//, '').replace(/^\/+/, '');
       const filePath = path.join(recordingsDir, relPath);
-      playable = fs.existsSync(filePath);
+      playable = fs.existsSync(filePath) && fs.statSync(filePath).size > 0;
       if (!playable && recording.url && recording.url.startsWith('/out/')) {
         const normalizedRel = recording.url.replace(/^\/out\//, '').replace(/^\/+/, '');
         url = `${baseUrl}/recordings/${normalizedRel}`;
-        playable = fs.existsSync(path.join(recordingsDir, normalizedRel));
+        playable = fs.existsSync(path.join(recordingsDir, normalizedRel)) && fs.statSync(path.join(recordingsDir, normalizedRel)).size > 0;
       }
     }
 

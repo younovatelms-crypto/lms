@@ -11,6 +11,7 @@ const WorkshopBatch = require('../models/WorkshopBatch');
 const { WorkshopPublicRegistration, WorkshopAttendance, WorkshopCertificate } = require('../models/WorkshopModels');
 const { protect, authorize } = require('../middleware/auth');
 const { generateLiveKitToken, roomNameFor, LIVEKIT_URL, startRecording, stopRecording, roomService } = require('../services/livekitService');
+const { classifyAttendance, finalizeAttendanceOnEnd, finalizeWorkshopAttendanceOnEnd } = require('../utils/attendanceUtils');
 const { emitToRole, emitToSession } = require('../services/socketService');
 
 const router    = express.Router();
@@ -366,15 +367,24 @@ router.post('/:id/end', protect, authorize('trainer'), async (req, res) => {
     try {
       if (session.egressId) {
         await stopRecording(session.egressId);
-        if (session.startedAt) {
+        const Recording = require('../models/Recording');
+        const existingRecording = await Recording.findOne({ egressId: session.egressId }).lean();
+        if (existingRecording && existingRecording.startedAt) {
+          durationSeconds = Math.round((endedAt.getTime() - new Date(existingRecording.startedAt).getTime()) / 1000);
+        } else if (session.startedAt) {
           durationSeconds = Math.round((endedAt.getTime() - new Date(session.startedAt).getTime()) / 1000);
         }
-        // Update Recording doc
-        const Recording = require('../models/Recording');
         await Recording.findOneAndUpdate(
           { egressId: session.egressId },
-          { $set: { status: 'processing', endedAt, durationSeconds } }
+          { $set: { endedAt, durationSeconds } },
+          { new: true }
         );
+        if (existingRecording && existingRecording.status !== 'completed') {
+          await Recording.findOneAndUpdate(
+            { egressId: session.egressId },
+            { $set: { status: 'processing' } }
+          );
+        }
       }
     } catch (_) {}
 
@@ -397,40 +407,9 @@ router.post('/:id/end', protect, authorize('trainer'), async (req, res) => {
       }
     } catch (_) {}
 
-    // Auto-finalize ALL attendance records for this session
-    // Calculate duration for each participant based on their joinTime
+    // Auto-finalize attendance records for trainees still in the room
     try {
-      const allAttendance = await WorkshopAttendance.find({ sessionId: session._id }).lean();
-      const sessionDurationMin = session.durationMinutes || 60;
-
-      for (const record of allAttendance) {
-        const joinTime = record.joinTime || session.scheduledAt;
-        const leaveTime = record.leaveTime || endedAt;
-        const attendedMin = Math.max(0, Math.round((new Date(leaveTime).getTime() - new Date(joinTime).getTime()) / 60000));
-        const pct = Math.min(100, Math.round((attendedMin / sessionDurationMin) * 100));
-        const status = pct >= 75 ? 'Present' : pct >= 25 ? 'Partial' : 'Absent';
-
-        await WorkshopAttendance.findByIdAndUpdate(record._id, {
-          $set: {
-            leaveTime,
-            duration: attendedMin,
-            attendancePct: pct,
-            attendanceStatus: status,
-          },
-        });
-
-        // Mark certificate eligibility for attendees with >= 60%
-        if (pct >= ATTENDANCE_ELIGIBILITY_PCT) {
-          const batchDoc = await WorkshopBatch.findById(session.workshopBatchId).select('workshopId').lean();
-          if (batchDoc?.workshopId) {
-            await WorkshopCertificate.findOneAndUpdate(
-              { workshopId: batchDoc.workshopId, studentId: record.studentId },
-              { workshopId: batchDoc.workshopId, studentId: record.studentId, status: 'Eligible' },
-              { upsert: true, setDefaultsOnInsert: true }
-            );
-          }
-        }
-      }
+      await finalizeWorkshopAttendanceOnEnd(WorkshopAttendance, session._id, endedAt, session);
     } catch (_) {}
 
     // Realtime: notify all participants session ended
@@ -719,7 +698,6 @@ router.post('/:id/announcement', protect, authorize('trainer'), async (req, res)
 // ═══════════════════════════════════════════════════════════════════════════════
 // POST /api/workshop-sessions/:id/recording/start  [trainer only]
 // Starts recording via LiveKit Egress, saves Recording doc in MongoDB.
-// ═══════════════════════════════════════════════════════════════════════════════
 router.post('/:id/recording/start', protect, authorize('trainer'), async (req, res) => {
   try {
     if (!isValidId(req.params.id))
@@ -731,14 +709,24 @@ router.post('/:id/recording/start', protect, authorize('trainer'), async (req, r
     if (session.trainerId.toString() !== req.user._id.toString())
       return res.status(403).json({ success: false, message: 'Forbidden' });
 
+    if (session.recordingStatus === 'recording') {
+      return res.status(409).json({ success: false, message: 'Recording is already in progress for this session' });
+    }
+
     const roomName = roomNameFor(session._id);
 
     // Start recording via LiveKit
     let egressId = '';
     try {
       egressId = await startRecording(roomName);
-      if (!egressId) throw new Error('No egress ID returned');
+      if (!egressId) throw new Error('No egress ID returned by LiveKit');
     } catch (err) {
+      console.error('Workshop recording start failed:', {
+        sessionId: session._id,
+        roomName,
+        error: err.message,
+        code: err.code,
+      });
       return res.status(500).json({ success: false, message: 'Failed to start recording: ' + err.message });
     }
 
@@ -774,6 +762,7 @@ router.post('/:id/recording/start', protect, authorize('trainer'), async (req, r
 
     return res.json({ success: true, message: 'Recording started', recording, egressId });
   } catch (err) {
+    console.error('Workshop recording start endpoint error:', err);
     return res.status(500).json({ success: false, message: err.message });
   }
 });
@@ -802,8 +791,11 @@ router.post('/:id/recording/stop', protect, authorize('trainer'), async (req, re
       await stopRecording(session.egressId);
     } catch (_) {}
 
-    // Calculate duration from session startedAt
-    if (session.startedAt) {
+    // Calculate duration from recording start, not session start
+    const existingRecording = await Recording.findOne({ egressId: session.egressId }).lean();
+    if (existingRecording && existingRecording.startedAt) {
+      durationSeconds = Math.round((endedAt.getTime() - new Date(existingRecording.startedAt).getTime()) / 1000);
+    } else if (session.startedAt) {
       durationSeconds = Math.round((endedAt.getTime() - new Date(session.startedAt).getTime()) / 1000);
     }
 

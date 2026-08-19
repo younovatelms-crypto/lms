@@ -96,4 +96,43 @@ async function finalizeAttendanceOnEnd(AttendanceModel, sessionId, endedAt, sess
   return { finalized };
 }
 
-module.exports = { classifyAttendance, finalizeAttendanceOnEnd, LATE_GRACE_MIN, PRESENT_FRACTION, PARTIAL_FRACTION };
+/**
+ * Workshop-specific attendance finalization.
+ * Only updates records that do not already have a leaveTime.
+ * Uses Workshop field names: sessionId, joinTime, leaveTime.
+ */
+async function finalizeWorkshopAttendanceOnEnd(AttendanceModel, sessionId, endedAt, session) {
+  const now = endedAt ? new Date(endedAt) : new Date();
+
+  const openRecords = await AttendanceModel.find({
+    sessionId,
+    $or: [{ leaveTime: null }, { leaveTime: { $exists: false } }],
+  });
+
+  let finalized = 0;
+  for (const att of openRecords) {
+    att.leaveTime = now;
+    const { status, attendedSeconds } = classifyAttendance({
+      session,
+      joinedAt: att.joinTime || now,
+      leftAt: now,
+    });
+    att.duration = Math.max(0, Math.round(attendedSeconds / 60));
+    att.attendancePct = Math.min(100, Math.round((att.duration / (session.durationMinutes || 60)) * 100));
+    att.attendanceStatus = status;
+    if (!att.markedBy) att.markedBy = att.studentId;
+    await att.save();
+    finalized += 1;
+  }
+
+  return { finalized };
+}
+
+module.exports = {
+  classifyAttendance,
+  finalizeAttendanceOnEnd,
+  finalizeWorkshopAttendanceOnEnd,
+  LATE_GRACE_MIN,
+  PRESENT_FRACTION,
+  PARTIAL_FRACTION,
+};
