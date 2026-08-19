@@ -248,6 +248,13 @@ const handleDelete = async (id, name) => {
     if (!form.batchName?.trim()) return 'Batch name is required.';
     if (!form.batchCode?.trim()) return 'Batch code is required.';
     if (!form.startDate) return 'Start date is required.';
+
+    // Past-date check
+    const startDateCheck = new Date(form.startDate);
+    if (isNaN(startDateCheck.getTime())) return 'Invalid start date.';
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    if (startDateCheck < today) return 'Start date cannot be in the past.';
     if (!selectedApprovedRegs.length) return 'Select at least one trainee.';
 
     // Dates
@@ -570,11 +577,11 @@ const handleDelete = async (id, name) => {
 
                 <div>
                   <div style={{ fontSize: 11, fontWeight: 800, color: '#94A3B8', textTransform: 'uppercase', marginBottom: 4 }}>Start Date *</div>
-                  <input style={S.input} type="date" value={form.startDate} onChange={e => setForm(f => ({ ...f, startDate: e.target.value }))} />
+                   <input style={S.input} type="date" value={form.startDate} onChange={e => setForm(f => ({ ...f, startDate: e.target.value }))} min={new Date().toISOString().split('T')[0]} />
                 </div>
                 <div>
                   <div style={{ fontSize: 11, fontWeight: 800, color: '#94A3B8', textTransform: 'uppercase', marginBottom: 4 }}>End Date</div>
-                  <input style={S.input} type="date" value={form.endDate} onChange={e => setForm(f => ({ ...f, endDate: e.target.value }))} />
+                   <input style={S.input} type="date" value={form.endDate} onChange={e => setForm(f => ({ ...f, endDate: e.target.value }))} min={form.startDate || new Date().toISOString().split('T')[0]} />
                 </div>
 
                 <div>

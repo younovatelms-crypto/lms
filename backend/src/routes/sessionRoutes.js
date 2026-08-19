@@ -26,10 +26,11 @@ router.get('/', async (req, res) => {
 
   const total    = await Session.countDocuments(filter);
   const sessions = await Session.find(filter)
-    .populate('trainerId', 'name profilePicture')
+    .populate('trainerId', 'name')
     .populate('batchId',   'name')
     .sort({ scheduledAt: -1 })
-    .limit(Number(limit)).skip((Number(page) - 1) * Number(limit));
+    .limit(Number(limit)).skip((Number(page) - 1) * Number(limit))
+    .lean();
 
   return res.json({ success: true, sessions, total, page: Number(page) });
 });

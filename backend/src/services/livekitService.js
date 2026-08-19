@@ -99,10 +99,10 @@ async function startRecording(roomName) {
       egressClient.startRoomCompositeEgress(roomName, { file: buildFileOutput() }),
       new Promise((_, reject) => setTimeout(() => reject(new Error('LiveKit egress start timed out')), 15000)),
     ]);
-    return info?.egressId || '';
+    return info?.egressId || null;
   } catch (err) {
     console.error('startRecording failed:', err.message);
-    return '';
+    throw err;
   }
 }
 
@@ -113,7 +113,7 @@ async function stopRecording(egressId) {
       egressClient.stopEgress(egressId),
       new Promise((_, reject) => setTimeout(() => reject(new Error('LiveKit egress stop timed out')), 15000)),
     ]);
-  } catch (err) { console.error('stopEgress failed →', err.message); }
+  } catch (err) { throw err; }
 }
 
 module.exports = {

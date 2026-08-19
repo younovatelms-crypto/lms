@@ -1,5 +1,8 @@
 'use strict';
 const express    = require('express');
+const path       = require('path');
+const fs         = require('fs');
+const mongoose   = require('mongoose');
 const Session    = require('../models/Session');
 const Assignment = require('../models/Assignment');
 const Attendance = require('../models/Attendance');
@@ -7,6 +10,7 @@ const Batch      = require('../models/Batch');
 const WorkshopBatch = require('../models/WorkshopBatch');
 const User       = require('../models/User');
 const Recording  = require('../models/Recording');
+const LmsFeedback = require('../models/LmsFeedback');
 const { protect, authorize } = require('../middleware/auth');
 const sessionCtrl = require('../controllers/sessionController');
 
@@ -43,7 +47,7 @@ router.get('/dashboard', async (req, res) => {
         .populate('batchId', 'name').limit(3),
       Assignment.countDocuments({ createdBy: trainerId, 'submissions.status': 'submitted' }),
       User.countDocuments({ role: 'trainee', isActive: true }),
-      User.find({ role: 'trainee', isActive: true }).select('-password').populate('batchIds', 'name').lean(),
+      User.find({ role: 'trainee', isActive: true }).select('-password').populate('batchIds', 'name').limit(100).lean(),
 
       WorkshopBatch.find({ trainerId })
         .populate('workshopId', 'title date mode status')
@@ -393,9 +397,22 @@ const stopRecordingSession = async (req, res) => {
       return res.status(409).json({ success: false, message: 'No active recording to stop' });
     }
     const { stopRecording } = require('../services/livekitService');
+    const Recording = require('../models/Recording');
     try { await stopRecording(session.egressId); } catch (_) { /* webhook will finalise */ }
     session.recordingStatus = 'processing';
     await session.save();
+
+    const endedAt = new Date();
+    let durationSeconds = 0;
+    if (session.startedAt) {
+      durationSeconds = Math.round((endedAt.getTime() - new Date(session.startedAt).getTime()) / 1000);
+    }
+    await Recording.findOneAndUpdate(
+      { egressId: session.egressId },
+      { $set: { status: 'processing', endedAt, durationSeconds } },
+      { new: true }
+    );
+
     return res.json({ success: true, message: 'Recording stopped and processing', session });
   } catch (err) {
     console.error('stopRecordingSession error:', err);
@@ -414,7 +431,77 @@ router.get('/recordings', async (req, res) => {
       .sort({ createdAt: -1 })
       .limit(200)
       .lean();
-    return res.json({ success: true, recordings });
+
+    const recordingsDir = path.join(__dirname, '..', '..', '..', 'lms-recordings');
+    const baseUrl = process.env.PUBLIC_API_URL || 'http://localhost:8080';
+    const enriched = recordings.map(r => {
+      let playable = false;
+      let url = r.url || '';
+      if (url) {
+        const relPath = url.replace(/^https?:\/\/[^\/]+/, '').replace(/^\/+/, '').replace(/^recordings\//, '').replace(/^out\//, '').replace(/^\/+/, '');
+        url = `${baseUrl}/recordings/${relPath}`;
+      }
+      if ((r.status === 'available' || r.status === 'completed') && r.filename) {
+        const relPath = r.filename.replace(/^\/out\//, '').replace(/^\/+/, '');
+        const filePath = path.join(recordingsDir, relPath);
+        playable = fs.existsSync(filePath);
+      }
+      return { ...r, url, playable };
+    });
+
+    return res.json({ success: true, recordings: enriched });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// GET /api/trainer/recordings/:id — single recording with validation
+router.get('/recordings/:id', async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ success: false, message: 'Invalid recording ID' });
+    }
+    const recording = await Recording.findById(req.params.id)
+      .populate('sessionId', 'title sessionType scheduledAt status')
+      .lean();
+    if (!recording) {
+      return res.status(404).json({ success: false, message: 'Recording not found' });
+    }
+
+    let playable = false;
+    let url = recording.url || '';
+    const baseUrl = process.env.PUBLIC_API_URL || 'http://localhost:8080';
+    if (url) {
+      const relPath = url.replace(/^https?:\/\/[^\/]+/, '').replace(/^\/+/, '').replace(/^recordings\//, '').replace(/^out\//, '').replace(/^\/+/, '');
+      url = `${baseUrl}/recordings/${relPath}`;
+    }
+    if ((recording.status === 'available' || recording.status === 'completed') && recording.filename) {
+      const recordingsDir = path.join(__dirname, '..', '..', '..', 'lms-recordings');
+      let relPath = recording.filename.replace(/^\/out\//, '').replace(/^\/+/, '');
+      const filePath = path.join(recordingsDir, relPath);
+      playable = fs.existsSync(filePath);
+      if (!playable && recording.url && recording.url.startsWith('/out/')) {
+        const normalizedRel = recording.url.replace(/^\/out\//, '').replace(/^\/+/, '');
+        url = `${baseUrl}/recordings/${normalizedRel}`;
+        playable = fs.existsSync(path.join(recordingsDir, normalizedRel));
+      }
+    }
+
+    return res.json({ success: true, recording: { ...recording, playable, url } });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// GET /api/trainer/lms-feedback — feedback for sessions taught by this trainer
+router.get('/lms-feedback', async (req, res) => {
+  try {
+    const feedback = await LmsFeedback.find({ trainerId: req.user._id })
+      .populate('sessionId', 'title scheduledAt sessionType status')
+      .populate('studentId', 'name email')
+      .sort({ createdAt: -1 })
+      .lean();
+    return res.json({ success: true, feedback });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
   }

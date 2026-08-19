@@ -10,7 +10,7 @@ const Recording     = require('../models/Recording');
 const WorkshopBatch = require('../models/WorkshopBatch');
 const { WorkshopPublicRegistration, WorkshopAttendance, WorkshopCertificate } = require('../models/WorkshopModels');
 const { protect, authorize } = require('../middleware/auth');
-const { generateLiveKitToken, roomNameFor, LIVEKIT_URL, startRecording, stopRecording } = require('../services/livekitService');
+const { generateLiveKitToken, roomNameFor, LIVEKIT_URL, startRecording, stopRecording, roomService } = require('../services/livekitService');
 const { emitToRole, emitToSession } = require('../services/socketService');
 
 const router    = express.Router();
@@ -257,6 +257,14 @@ router.post('/:id/start', protect, authorize('trainer'), async (req, res) => {
     // ── END VALIDATION ─────────────────────────────────────────────────────
 
     const roomName = roomNameFor(session._id);
+    session.roomName = roomName;
+
+    // Ensure LiveKit room exists before any egress/recording attempt
+    try {
+      await roomService.createRoom({ name: roomName, emptyTimeout: 300, maxParticipants: 200 });
+    } catch (err) {
+      console.warn('⚠️  LiveKit room creation note:', err.message);
+    }
 
     // Start recording via LiveKit
     let egressId = '';
@@ -265,6 +273,8 @@ router.post('/:id/start', protect, authorize('trainer'), async (req, res) => {
       if (egressId) {
         session.recordingStatus = 'recording';
         session.egressId = egressId;
+      } else {
+        session.recordingStatus = 'none';
       }
     } catch (err) {
       console.warn('⚠️  Workshop recording not started:', err.message);
@@ -272,7 +282,6 @@ router.post('/:id/start', protect, authorize('trainer'), async (req, res) => {
     }
 
     session.status    = 'live';
-    session.roomName  = roomName;
     session.egressId  = egressId || '';
     session.startedAt = new Date();
     await session.save();
@@ -656,12 +665,7 @@ router.get('/:id/attendance', protect, authorize('admin', 'trainer'), async (req
       return res.status(403).json({ success: false, message: 'Forbidden' });
 
     // Attendance records scoped to this specific session
-    const records = await WorkshopAttendance.find({
-      $or: [
-        { sessionId: session._id },
-        { workshopBatchId: session.workshopBatchId },
-      ],
-    })
+    const records = await WorkshopAttendance.find({ sessionId: session._id })
       .populate('studentId', 'name email profilePicture')
       .lean();
 

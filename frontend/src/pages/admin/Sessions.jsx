@@ -124,8 +124,7 @@ export default function AdminSessions() {
 
   // ── Load on mount ─────────────────────────────────────────────────────────────
   useEffect(() => {
-    dispatch(fetchAdminSessions());
-    dispatch(fetchPickers());
+    Promise.allSettled([dispatch(fetchAdminSessions()), dispatch(fetchPickers())]);
   }, [dispatch]);
 
   // ── Display lookups (resolve ids → names even if not populated) ────────────────
@@ -395,7 +394,7 @@ export default function AdminSessions() {
           Sessions ({total}{total !== allTotal ? ` of ${allTotal}` : ''})
         </h2>
         <div style={{ display: 'flex', gap: 8, width: isMobile ? '100%' : 'auto' }}>
-          <button onClick={() => { dispatch(fetchAdminSessions()); dispatch(fetchPickers()); }} style={btnGhost}>↻ Refresh</button>
+          <button onClick={() => { Promise.allSettled([dispatch(fetchAdminSessions()), dispatch(fetchPickers())]); }} style={btnGhost}>↻ Refresh</button>
           <button onClick={openCreate} style={btnSchedule(isMobile)}>＋ Schedule Session</button>
         </div>
       </div>

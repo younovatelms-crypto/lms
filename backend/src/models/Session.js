@@ -97,5 +97,6 @@ sessionSchema.index({ batchId: 1, scheduledAt: -1 });
 sessionSchema.index({ workshopBatchId: 1, scheduledAt: -1 });
 sessionSchema.index({ trainerId: 1, status: 1 });
 sessionSchema.index({ trainees: 1, scheduledAt: -1 });
+sessionSchema.index({ sessionType: 1, scheduledAt: -1 });
 
 module.exports = mongoose.models.Session || mongoose.model('Session', sessionSchema);

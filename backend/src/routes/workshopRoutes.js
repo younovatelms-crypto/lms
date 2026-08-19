@@ -170,10 +170,7 @@ router.post('/register', async (req, res) => {
     if (existing)
       return res.status(409).json({ success: false, message: 'Already registered for this workshop.' });
 
-    // ── Check User collection for duplicate email (case-insensitive) ──────────
     const existingUser = await User.findOne({ email: normalEmail }).lean();
-    if (existingUser)
-      return res.status(409).json({ success: false, message: 'An account with this email already exists. Please sign in instead.' });
 
     // ── Link to existing User account if one matches this email ────────────────
     const userId = existingUser?._id || null;
@@ -779,6 +776,7 @@ router.post('/batches', protect, authorize('admin'), async (req, res) => {
     // Date validation
     const sd = new Date(startDate);
     if (isNaN(sd.getTime())) return res.status(400).json({ success: false, message: 'Invalid start date.' });
+    if (sd < new Date()) return res.status(400).json({ success: false, message: 'Batch start date cannot be in the past.' });
     if (endDate) {
       const ed = new Date(endDate);
       if (isNaN(ed.getTime())) return res.status(400).json({ success: false, message: 'Invalid end date.' });
@@ -925,8 +923,14 @@ router.put('/batches/:batchId', protect, authorize('admin'), async (req, res) =>
     if (!isValidId(req.params.batchId)) return res.status(400).json({ success: false, message: 'Invalid batch ID.' });
     const { batchCode, startDate, endDate, startTime, endTime, capacity, registrationIds, status } = req.body;
 
-    if (endDate && startDate && new Date(endDate) < new Date(startDate))
-      return res.status(400).json({ success: false, message: 'End date cannot be before start date.' });
+     if (endDate && startDate && new Date(endDate) < new Date(startDate))
+       return res.status(400).json({ success: false, message: 'End date cannot be before start date.' });
+
+    if (startDate) {
+      const sd = new Date(startDate);
+      if (isNaN(sd.getTime())) return res.status(400).json({ success: false, message: 'Invalid start date.' });
+      if (sd < new Date()) return res.status(400).json({ success: false, message: 'Batch start date cannot be in the past.' });
+    }
 
     if (startTime) {
       const stErr = validateTime(startTime, 'start time');

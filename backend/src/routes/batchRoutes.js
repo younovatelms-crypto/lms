@@ -77,6 +77,13 @@ router.get('/:id', async (req, res) => {
 // ─── POST /api/batches  [admin] ───────────────────────────────────────────────
 router.post('/', authorize('admin'), async (req, res) => {
   try {
+    if (req.body.startDate) {
+      const sd = new Date(req.body.startDate);
+      if (isNaN(sd.getTime()))
+        return res.status(400).json({ success: false, message: 'Invalid start date.' });
+      if (sd < new Date())
+        return res.status(400).json({ success: false, message: 'Batch start date cannot be in the past.' });
+    }
     const batch = await Batch.create(req.body);
     return res.status(201).json({ success: true, data: batch });
   } catch (err) {
@@ -87,6 +94,13 @@ router.post('/', authorize('admin'), async (req, res) => {
 // ─── PUT /api/batches/:id  [admin] ────────────────────────────────────────────
 router.put('/:id', authorize('admin'), async (req, res) => {
   try {
+    if (req.body.startDate) {
+      const sd = new Date(req.body.startDate);
+      if (isNaN(sd.getTime()))
+        return res.status(400).json({ success: false, message: 'Invalid start date.' });
+      if (sd < new Date())
+        return res.status(400).json({ success: false, message: 'Batch start date cannot be in the past.' });
+    }
     const batch = await Batch.findByIdAndUpdate(
       req.params.id, req.body,
       { new: true, runValidators: true }

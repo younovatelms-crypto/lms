@@ -80,13 +80,15 @@ async function finalizeAttendanceOnEnd(AttendanceModel, sessionId, endedAt, sess
     att.leftAt = now;
     const { status, attendedSeconds } = classifyAttendance({
       session,
-      joinedAt: att.joinedAt,
+      joinedAt: att.joinedAt || now,
       leftAt: now,
     });
-    att.status = status;
     att.attendedSeconds = attendedSeconds;
     att.source = att.source || 'system';
     att.markedAt = now;
+    if (!att.status || att.status === 'absent') {
+      att.status = status;
+    }
     await att.save();
     finalized += 1;
   }

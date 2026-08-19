@@ -1,6 +1,6 @@
 // Trainer Recorded Videos — lists recordings for the trainer's own sessions
 import React, { useEffect, useState, useMemo } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import axios from 'axios';
 
@@ -51,6 +51,7 @@ function fmtDuration(sec) {
 export default function TrainerRecordings() {
   const token = useSelector(s => s.auth?.token || '');
   const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
   const urlSessionType = searchParams.get('sessionType') || '';
   const [recordings, setRecordings] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -143,7 +144,11 @@ export default function TrainerRecordings() {
                   <td style={S.td}>{fmtDuration(r.durationSeconds)}</td>
                   <td style={S.td}><StatusBadge status={r.status} /></td>
                   <td style={S.td}>
-                    {r.url ? <a href={r.url} target="_blank" rel="noreferrer" style={{ color: '#2f6f9b', fontSize: 13 }}>▶ Watch</a> : '—'}
+                    {r.playable ? (
+                      <button onClick={() => navigate(`/trainer/recordings/${r._id}`)} style={{ background: 'none', border: 'none', color: '#2f6f9b', fontSize: 13, cursor: 'pointer', padding: 0, fontFamily: 'inherit' }}>▶ Watch</button>
+                    ) : r.url ? (
+                      <span style={{ fontSize: 13, color: '#94A3B8', cursor: 'not-allowed' }} title="Recording file unavailable">▶ Unavailable</span>
+                    ) : '—'}
                   </td>
                 </tr>
               ))}
