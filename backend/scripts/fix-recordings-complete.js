@@ -27,13 +27,27 @@ async function fixRecordings() {
       update.url = `${baseUrl}/recordings/${relPath}`;
       updated = true;
     } else if (r.url && r.url.includes('/out/')) {
-      const relPath = r.url.replace(/^https?:\/\/[^\/]+/, '').replace(/^\/+/, '').replace(/^recordings\//, '').replace(/^\/out\//, '').replace(/^\/+/, '');
+      const relPath = r.url.replace(/^https?:\/\/[^\/]+/, '').replace(/^\/+/, '').replace(/^recordings\//, '').replace(/^out\//, '').replace(/^\/+/, '');
       update.url = `${baseUrl}/recordings/${relPath}`;
       updated = true;
     }
 
+    // If filename is empty but roomName exists, search for MP4 in room directory
+    let relPath = (r.filename || '').replace(/^\/out\//, '').replace(/^\/+/, '');
+    if (!relPath && r.roomName) {
+      const roomDir = path.join(recordingsDir, r.roomName);
+      if (fs.existsSync(roomDir) && fs.statSync(roomDir).isDirectory()) {
+        const mp4s = fs.readdirSync(roomDir).filter(f => f.endsWith('.mp4'));
+        if (mp4s.length > 0) {
+          relPath = `${r.roomName}/${mp4s[0]}`;
+          update.filename = `/out/${relPath}`;
+          update.url = `${baseUrl}/recordings/${relPath}`;
+          updated = true;
+        }
+      }
+    }
+
     // Verify file exists for completed/available recordings
-    const relPath = (r.filename || '').replace(/^\/out\//, '').replace(/^\/+/, '');
     const filePath = path.join(recordingsDir, relPath);
     const fileExists = relPath ? fs.existsSync(filePath) && fs.statSync(filePath).size > 0 : false;
 
@@ -54,7 +68,7 @@ async function fixRecordings() {
     }
 
     // Process MP4 with ffmpeg faststart if needed
-    if (fileExists && r.status === 'completed') {
+    if (fileExists && (r.status === 'completed' || r.status === 'available')) {
       try {
         const { execSync } = require('child_process');
         const fastStartPath = filePath + '.faststart.mp4';

@@ -123,6 +123,7 @@ const TraineeLiveSession = ({ session, connection: connectionProp, onLeave }) =>
         title={session?.title || 'Live Session'}
         identityName={user?.name || 'Trainee'}
         sessionId={sessionId}
+        sessionType={session?.sessionType || 'LMS'}
         onLeave={handleLeave}
       />
     );

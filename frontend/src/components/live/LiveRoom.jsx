@@ -39,6 +39,7 @@ export default function LiveRoom({
   authToken = null,
   onLeave,
   onSessionEnd,
+  onDisconnected,
 }) {
   const [chatOpen, setChatOpen] = useState(false);
   const [showParticipants, setShowParticipants] = useState(false);
@@ -52,6 +53,8 @@ export default function LiveRoom({
   const [recordingLoading, setRecordingLoading] = useState(false);
   const [recordingError, setRecordingError] = useState('');
   const [recordingTimer, setRecordingTimer] = useState(0);
+  const recordingStartTimeRef = useRef(null);
+  const recordingTimerRef = useRef(null);
   const [lockState, setLockState] = useState(false);
   const [chatEnabled, setChatEnabled] = useState(true);
   const [screenShareEnabled, setScreenShareEnabled] = useState(true);
@@ -103,14 +106,25 @@ export default function LiveRoom({
       .catch(() => {});
   }, [sessionId, authToken, sessionType]);
 
-  // Recording timer — counts only while recording is active
+  // Recording timer — counts from a stable start timestamp to avoid drift/reset
   useEffect(() => {
-    if (recordingState !== 'recording') return;
-    setRecordingTimer(0);
-    const id = setInterval(() => {
-      setRecordingTimer(t => t + 1);
+    if (recordingState !== 'recording') {
+      if (recordingTimerRef.current) {
+        clearInterval(recordingTimerRef.current);
+        recordingTimerRef.current = null;
+      }
+      return;
+    }
+    if (!recordingStartTimeRef.current) {
+      recordingStartTimeRef.current = Date.now();
+    }
+    recordingTimerRef.current = setInterval(() => {
+      setRecordingTimer(Math.floor((Date.now() - recordingStartTimeRef.current) / 1000));
     }, 1000);
-    return () => clearInterval(id);
+    return () => {
+      if (recordingTimerRef.current) clearInterval(recordingTimerRef.current);
+      recordingTimerRef.current = null;
+    };
   }, [recordingState]);
 
   const toggleFullScreen = useCallback(() => {
@@ -201,7 +215,7 @@ export default function LiveRoom({
         connect
         video={canPublish}
         audio={canPublish}
-        onDisconnected={onLeave}
+        onDisconnected={onDisconnected || onLeave}
         data-lk-theme="default"
         style={{ flex: 1, minHeight: 0, display: 'flex' }}
       >

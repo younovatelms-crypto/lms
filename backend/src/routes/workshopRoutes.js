@@ -2,6 +2,8 @@
 const express  = require('express');
 const mongoose = require('mongoose');
 const crypto   = require('crypto');
+const path     = require('path');
+const fs       = require('fs');
 const Workshop = require('../models/Workshop');
 const Session   = require('../models/Session');
 const Recording = require('../models/Recording');
@@ -13,6 +15,41 @@ const { sendEmail, workshopApprovedTemplate, loginCredentialsTemplate } = requir
 
 const router = express.Router();
 const isValidId = (id) => mongoose.Types.ObjectId.isValid(id);
+
+const RECORDINGS_DIR = path.join(__dirname, '..', '..', '..', 'lms-recordings');
+const BASE_RECORDING_URL = (process.env.PUBLIC_API_URL || 'http://localhost:8080').replace(/\/+$/, '');
+
+function resolveRecordingPlayback(recording) {
+  let relPath = '';
+  let url = recording.url || '';
+
+  if (url) {
+    relPath = url.replace(/^https?:\/\/[^\/]+/, '').replace(/^\/+/, '').replace(/^recordings\//, '').replace(/^out\//, '').replace(/^\/+/, '');
+  }
+  if (!relPath && recording.filename) {
+    relPath = recording.filename.replace(/^\/out\//, '').replace(/^\/+/, '');
+  }
+  if (!relPath && recording.roomName) {
+    const roomDir = path.join(RECORDINGS_DIR, recording.roomName);
+    if (fs.existsSync(roomDir) && fs.statSync(roomDir).isDirectory()) {
+      const mp4s = fs.readdirSync(roomDir).filter(f => f.endsWith('.mp4'));
+      if (mp4s.length > 0) {
+        relPath = `${recording.roomName}/${mp4s[0]}`;
+      }
+    }
+  }
+  if (relPath) {
+    url = `${BASE_RECORDING_URL}/recordings/${relPath}`;
+  }
+
+  let playable = false;
+  if (relPath) {
+    const filePath = path.join(RECORDINGS_DIR, relPath);
+    playable = fs.existsSync(filePath) && fs.statSync(filePath).size > 0;
+  }
+
+  return { url, playable, relPath };
+}
 
 // ── IMPORTANT: All named/static routes MUST come before /:id ──────────────────
 
@@ -612,8 +649,11 @@ router.get('/admin/recordings', protect, authorize('admin'), async (req, res) =>
 
       recordings = recordings.map(r => {
         const s = r.sessionId ? sessMap[r.sessionId.toString()] : null;
+        const { url, playable } = resolveRecordingPlayback(r);
         return {
           ...r,
+          url,
+          playable,
           session: s ? { _id: s._id, title: s.title, status: s.status, scheduledAt: s.scheduledAt } : null,
           workshopName: s?.workshopBatchId?.workshopId?.title || '',
           trainer: r.trainerId && trMap[r.trainerId.toString()] ? trMap[r.trainerId.toString()] : null,

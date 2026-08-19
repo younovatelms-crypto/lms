@@ -10,6 +10,7 @@ build/
 # Environment files
 .env
 .env.local
+backend/.env
 
 # Logs
 npm-debug.log*
@@ -25,5 +26,6 @@ Thumbs.db
 
 # Coverage
 coverage/
-.env
-backend/.env
+
+# Recordings (large binary files — served directly from disk)
+lms-recordings/

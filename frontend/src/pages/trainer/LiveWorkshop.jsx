@@ -110,10 +110,18 @@ export default function LiveWorkshop() {
     }
   };
 
-  const handleLeave = () => {
+  const handleLeave = useCallback(() => {
+    // Only clear connection on explicit user leave; transient LiveKit
+    // onDisconnected events should NOT wipe the room state.
     dispatch(clearLiveConnection());
     dispatch(fetchWorkshopSessions());
-  };
+  }, [dispatch]);
+
+  const handleDisconnect = useCallback(() => {
+    // LiveKit transient disconnect — keep the connection so the SDK can
+    // reconnect without blinking back to the dashboard.
+    dispatch(fetchWorkshopSessions());
+  }, [dispatch]);
 
    const handleRecordingStart = async () => {
     if (!sessionId) return;
@@ -179,18 +187,19 @@ export default function LiveWorkshop() {
   if (liveConn?.token && liveConn?.url) {
     return (
        <LiveRoom
-         token={liveConn.token}
-         serverUrl={liveConn.url}
-         canPublish={true}
-         isTrainer={true}
-         title={workshopSession?.title || selected?.title || 'Live Workshop'}
-         identityName="Trainer"
-         sessionId={sessionId}
-         sessionType="WORKSHOP"
-         authToken={authToken}
-         onLeave={handleLeave}
-         onSessionEnd={handleEnd}
-       />
+          token={liveConn.token}
+          serverUrl={liveConn.url}
+          canPublish={true}
+          isTrainer={true}
+          title={workshopSession?.title || selected?.title || 'Live Workshop'}
+          identityName="Trainer"
+          sessionId={sessionId}
+          sessionType="WORKSHOP"
+          authToken={authToken}
+          onLeave={handleLeave}
+          onSessionEnd={handleEnd}
+          onDisconnected={handleDisconnect}
+        />
     );
   }
 

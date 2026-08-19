@@ -59,7 +59,7 @@ app.use(cors({ origin: process.env.FRONTEND_URL || 'http://localhost:3000', cred
 // LIVEKIT WEBHOOK — MUST be mounted BEFORE express.json(), with the raw parser.
 // Signature verification needs the unparsed body.
 // ════════════════════════════════════════════════════════════════════════════
-app.use('/api/livekit', express.raw({ type: 'application/webhook+json' }), livekitWebhook);
+app.use('/api/livekit', express.raw({ type: ['application/json', 'application/webhook+json'] }), livekitWebhook);
 
 
 
@@ -91,6 +91,13 @@ app.use(cookieParser());
 
 // ── Static file serving ───────────────────────────────────────────────────────
 app.use('/uploads', express.static(path.join(__dirname, '..', 'uploads')));
+app.use('/recordings', (req, res, next) => {
+  const csp = res.getHeader('Content-Security-Policy');
+  if (csp && !String(csp).includes('media-src')) {
+    res.setHeader('Content-Security-Policy', String(csp) + " media-src 'self' http://localhost:3000 data: blob:;");
+  }
+  next();
+});
 app.use('/recordings', express.static(path.join(__dirname, '..', '..', 'lms-recordings')));
 
 // ── HTTP logging (dev only) ───────────────────────────────────────────────────

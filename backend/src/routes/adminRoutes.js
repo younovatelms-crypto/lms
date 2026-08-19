@@ -14,6 +14,41 @@ const LmsFeedback  = require('../models/LmsFeedback');
 const { protect, authorize } = require('../middleware/auth');
 const mongoose = require('mongoose');
 
+const RECORDINGS_DIR = path.join(__dirname, '..', '..', '..', 'lms-recordings');
+const BASE_RECORDING_URL = (process.env.PUBLIC_API_URL || 'http://localhost:8080').replace(/\/+$/, '');
+
+function resolveRecordingPlayback(recording) {
+  let relPath = '';
+  let url = recording.url || '';
+
+  if (url) {
+    relPath = url.replace(/^https?:\/\/[^\/]+/, '').replace(/^\/+/, '').replace(/^recordings\//, '').replace(/^out\//, '').replace(/^\/+/, '');
+  }
+  if (!relPath && recording.filename) {
+    relPath = recording.filename.replace(/^\/out\//, '').replace(/^\/+/, '');
+  }
+  if (!relPath && recording.roomName) {
+    const roomDir = path.join(RECORDINGS_DIR, recording.roomName);
+    if (fs.existsSync(roomDir) && fs.statSync(roomDir).isDirectory()) {
+      const mp4s = fs.readdirSync(roomDir).filter(f => f.endsWith('.mp4'));
+      if (mp4s.length > 0) {
+        relPath = `${recording.roomName}/${mp4s[0]}`;
+      }
+    }
+  }
+  if (relPath) {
+    url = `${BASE_RECORDING_URL}/recordings/${relPath}`;
+  }
+
+  let playable = false;
+  if (relPath) {
+    const filePath = path.join(RECORDINGS_DIR, relPath);
+    playable = fs.existsSync(filePath) && fs.statSync(filePath).size > 0;
+  }
+
+  return { url, playable, relPath };
+}
+
 const router = express.Router();
 
 // ── Helper: normalize batch input → array of ids ──────────────────────────────
@@ -454,23 +489,7 @@ router.get('/workshops/recordings', async (req, res) => {
     });
 
     const enriched = recordings.map(r => {
-      let url = r.url || '';
-      const baseUrl = process.env.PUBLIC_API_URL || 'http://localhost:8080';
-      if (url) {
-        const relPath = url.replace(/^https?:\/\/[^\/]+/, '').replace(/^\/+/, '').replace(/^recordings\//, '').replace(/^out\//, '').replace(/^\/+/, '');
-        url = `${baseUrl}/recordings/${relPath}`;
-      }
-      if (!url && r.filename) {
-        const relPath = r.filename.replace(/^\/out\//, '').replace(/^\/+/, '');
-        url = `${baseUrl}/recordings/${relPath}`;
-      }
-      let playable = false;
-      if ((r.status === 'available' || r.status === 'completed') && r.filename) {
-        const recordingsDir = path.join(__dirname, '..', '..', '..', 'lms-recordings');
-        const relPath = r.filename.replace(/^\/out\//, '').replace(/^\/+/, '');
-        const filePath = path.join(recordingsDir, relPath);
-        playable = fs.existsSync(filePath) && fs.statSync(filePath).size > 0;
-      }
+      const { url, playable } = resolveRecordingPlayback(r);
       return { ...r, url, playable, workshopName: sessionMap[r.sessionId?._id?.toString()] || '' };
     });
 
@@ -508,28 +527,7 @@ router.get('/workshops/recordings/:id', async (req, res) => {
       return res.status(404).json({ success: false, message: 'Recording not found' });
     }
 
-    let playable = false;
-    let url = recording.url || '';
-    const baseUrl = process.env.PUBLIC_API_URL || 'http://localhost:8080';
-    if (url) {
-      const relPath = url.replace(/^https?:\/\/[^\/]+/, '').replace(/^\/+/, '').replace(/^recordings\//, '').replace(/^out\//, '').replace(/^\/+/, '');
-      url = `${baseUrl}/recordings/${relPath}`;
-    }
-    if (!url && recording.filename) {
-      const relPath = recording.filename.replace(/^\/out\//, '').replace(/^\/+/, '');
-      url = `${baseUrl}/recordings/${relPath}`;
-    }
-    if ((recording.status === 'available' || recording.status === 'completed') && recording.filename) {
-      const recordingsDir = path.join(__dirname, '..', '..', '..', 'lms-recordings');
-      let relPath = recording.filename.replace(/^\/out\//, '').replace(/^\/+/, '');
-      const filePath = path.join(recordingsDir, relPath);
-      playable = fs.existsSync(filePath) && fs.statSync(filePath).size > 0;
-      if (!playable && recording.url && recording.url.startsWith('/out/')) {
-        const normalizedRel = recording.url.replace(/^\/out\//, '').replace(/^\/+/, '');
-        url = `${baseUrl}/recordings/${normalizedRel}`;
-        playable = fs.existsSync(path.join(recordingsDir, normalizedRel)) && fs.statSync(path.join(recordingsDir, normalizedRel)).size > 0;
-      }
-    }
+    const { url, playable } = resolveRecordingPlayback(recording);
 
     return res.json({ success: true, recording: { ...recording, playable, url } });
   } catch (err) {

@@ -799,37 +799,18 @@ router.post('/:id/recording/stop', protect, authorize('trainer'), async (req, re
       durationSeconds = Math.round((endedAt.getTime() - new Date(session.startedAt).getTime()) / 1000);
     }
 
-    // Find and update the Recording document
-    try {
-      const Recording = require('../models/Recording');
-      recordingDoc = await Recording.findOneAndUpdate(
-        { egressId: session.egressId },
-        {
-          $set: {
-            status: 'processing',
-            endedAt,
-            durationSeconds,
-          },
-        },
-        { new: true }
-      );
-
-      if (!recordingDoc) {
-        // Create one if not found
-        recordingDoc = await Recording.create({
-          sessionId: session._id,
-          trainerId: req.user._id,
-          egressId: session.egressId || '',
-          roomName: session.roomName || '',
+    // Update the Recording document if it exists
+    recordingDoc = await Recording.findOneAndUpdate(
+      { egressId: session.egressId },
+      {
+        $set: {
           status: 'processing',
-          startedAt: session.startedAt || endedAt,
           endedAt,
           durationSeconds,
-        });
-      }
-    } catch (recErr) {
-      console.warn('Recording doc update failed:', recErr.message);
-    }
+        },
+      },
+      { new: true }
+    );
 
     session.recordingStatus = 'processing';
     await session.save();
