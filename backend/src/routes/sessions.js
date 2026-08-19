@@ -3,9 +3,11 @@
 'use strict';
 const express = require('express');
 const Session = require('../models/Session');
+const Attendance = require('../models/Attendance');
 const auth = require('../middleware/auth');
-const { roomService, startRecording, stopRecording } = require('../services/livekitService');
+const { roomService, startRecording, stopRecording, roomNameFor } = require('../services/livekitService');
 const { AccessToken } = require('livekit-server-sdk');
+const { classifyAttendance, finalizeAttendanceOnEnd } = require('../utils/attendanceUtils');
 
 const router = express.Router();
 
@@ -60,8 +62,6 @@ router.post('/', auth, async (req, res) => {
     if (!title)       return res.status(400).json({ message: 'title is required' });
     if (!scheduledAt) return res.status(400).json({ message: 'scheduledAt (or date/time) is required' });
 
-    const roomName = `room_${batchId || 'adhoc'}_${Date.now()}`;
-
     const session = await Session.create({
       title,
       description,
@@ -72,11 +72,13 @@ router.post('/', auth, async (req, res) => {
       passcode,
       topics,
       resources,
-      roomName,
       sessionType: 'LMS',
       trainerId: uid(req),
       trainees: Array.isArray(trainees) ? trainees : [],
     });
+
+    session.roomName = roomNameFor(session._id);
+    await session.save();
 
     res.status(201).json(session);
   } catch (err) {
@@ -117,10 +119,14 @@ router.post('/:id/start', auth, async (req, res) => {
       return res.status(403).json({ message: 'Only the trainer can start this session' });
     }
 
-    await roomService.createRoom({ name: session.roomName, emptyTimeout: 300, maxParticipants: 200 });
+    const roomName = roomNameFor(req.params.id);
+
+    session.roomName = roomName;
+
+    await roomService.createRoom({ name: roomName, emptyTimeout: 300, maxParticipants: 200 });
 
     let egressId = '';
-    try { egressId = await startRecording(session.roomName); }
+    try { egressId = await startRecording(roomName); }
     catch (e) { console.error('recording did not start ->', e.message); }
 
     session.status    = 'live';
@@ -128,6 +134,25 @@ router.post('/:id/start', auth, async (req, res) => {
     session.egressId  = egressId;
     session.recordingStatus = egressId ? 'recording' : 'none';
     await session.save();
+
+    if (egressId) {
+      try {
+        const Recording = require('../models/Recording');
+        const recording = await Recording.create({
+          sessionId: session._id,
+          batchId:   session.batchId,
+          trainerId: session.trainerId,
+          egressId,
+          roomName,
+          status:    'active',
+          startedAt: new Date(),
+        });
+        session.recordings.push(recording._id);
+        await session.save();
+      } catch (recErr) {
+        console.warn('Recording document creation failed:', recErr.message);
+      }
+    }
 
     res.json({ session, roomName: session.roomName });
   } catch (err) {
@@ -168,6 +193,24 @@ router.post('/:id/join', auth, async (req, res) => {
       roomAdmin: isTrainer,
     });
 
+    if (!isTrainer) {
+      try {
+        const Attendance = require('../models/Attendance');
+        const now = new Date();
+        let att = await Attendance.findOne({ session: session._id, trainee: req.user._id });
+        if (!att) {
+          att = new Attendance({ session: session._id, trainee: req.user._id, batch: session.batchId });
+        }
+        if (!att.joinedAt) att.joinedAt = now;
+        const { status } = classifyAttendance({ session, joinedAt: att.joinedAt, leftAt: null });
+        att.status = status; att.source = 'self'; att.markedAt = now;
+        if (session.batchId && !att.batch) att.batch = session.batchId;
+        await att.save();
+      } catch (attErr) {
+        console.warn('Attendance join-capture failed (joining anyway):', attErr.message);
+      }
+    }
+
     res.json({ token: await at.toJwt(), url: process.env.LIVEKIT_URL, role });
   } catch (err) {
     console.error('join error ->', err);
@@ -194,6 +237,30 @@ router.post('/:id/end', auth, async (req, res) => {
     session.status  = 'completed';
     session.endedAt = new Date();
     await session.save();
+
+    if (session.egressId) {
+      try {
+        const Recording = require('../models/Recording');
+        const endedAt = new Date();
+        let durationSeconds = 0;
+        if (session.startedAt) {
+          durationSeconds = Math.round((endedAt.getTime() - new Date(session.startedAt).getTime()) / 1000);
+        }
+        await Recording.findOneAndUpdate(
+          { egressId: session.egressId },
+          { $set: { status: 'processing', endedAt, durationSeconds } },
+          { new: true }
+        );
+      } catch (_) {}
+    }
+
+    try {
+      const Attendance = require('../models/Attendance');
+      const endedAt = new Date();
+      await finalizeAttendanceOnEnd(Attendance, session._id, endedAt, session);
+    } catch (finalizeErr) {
+      console.warn('Attendance finalization on end failed:', finalizeErr.message);
+    }
 
     res.json(session);
   } catch (err) {

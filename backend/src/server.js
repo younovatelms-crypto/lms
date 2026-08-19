@@ -40,6 +40,7 @@ const sessionCtrl        = require('./controllers/sessionController');
 const workshopRoutes     = require('./routes/workshopRoutes');
 const workshopSessionRoutes = require('./routes/workshopSessionRoutes');
 const livekitTokenRoutes = require('./routes/livekit');
+require('./jobs/autoEndSessions');
 
 const app    = express();
 const server = http.createServer(app);
@@ -90,8 +91,7 @@ app.use(cookieParser());
 
 // ── Static file serving ───────────────────────────────────────────────────────
 app.use('/uploads', express.static(path.join(__dirname, '..', 'uploads')));
-// local LiveKit recordings (same folder you mount into the egress container)
-app.use('/recordings', express.static(path.join(os.homedir(), 'lms-recordings')));
+app.use('/recordings', express.static(path.join(__dirname, '..', '..', 'lms-recordings')));
 
 // ── HTTP logging (dev only) ───────────────────────────────────────────────────
 if (process.env.NODE_ENV === 'development') app.use(morgan('dev'));
@@ -129,7 +129,6 @@ app.use('/api/courses_subject', subjectContentRoutes);
 app.use('/api/subscriptions',  subscriptionRoutes);
 app.use('/api/workshops',      workshopRoutes);
 app.use('/api/workshop-sessions', workshopSessionRoutes);
-
 
 // ── 404 catch-all ─────────────────────────────────────────────────────────────
 app.use((req, res) =>

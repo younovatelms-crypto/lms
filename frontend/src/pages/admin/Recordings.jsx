@@ -1,5 +1,6 @@
 // Admin Recorded Videos — lists all recordings from MongoDB
 import React, { useEffect, useState, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import axios from 'axios';
 
@@ -49,6 +50,7 @@ function fmtDuration(sec) {
 
 export default function AdminRecordings() {
   const token = useSelector(s => s.auth?.token || '');
+  const navigate = useNavigate();
   const [recordings, setRecordings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -133,7 +135,11 @@ export default function AdminRecordings() {
                   <td style={S.td}>{fmtDuration(r.durationSeconds)}</td>
                   <td style={S.td}><StatusBadge status={r.status} /></td>
                   <td style={S.td}>
-                    {r.url ? <a href={r.url} target="_blank" rel="noreferrer" style={{ color: '#2f6f9b', fontSize: 13 }}>▶ Watch</a> : '—'}
+                    {r.playable ? (
+                      <button onClick={() => navigate(`/admin/recordings/${r._id}`)} style={{ background: 'none', border: 'none', color: '#2f6f9b', fontSize: 13, cursor: 'pointer', padding: 0, fontFamily: 'inherit' }}>▶ Watch</button>
+                    ) : r.url ? (
+                      <span style={{ fontSize: 13, color: '#94A3B8', cursor: 'not-allowed' }} title="Recording file unavailable">▶ Unavailable</span>
+                    ) : '—'}
                   </td>
                 </tr>
               ))}

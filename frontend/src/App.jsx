@@ -36,6 +36,8 @@ import AdminBatches      from './pages/admin/Batches';
 import AdminSessions     from './pages/admin/Sessions';
 import AdminLmsAttendance from './pages/admin/LmsAttendance';
 import AdminRecordings   from './pages/admin/Recordings';
+import AdminRecordingPlayback from './pages/admin/RecordingPlayback';
+import AdminFeedback from './pages/admin/Feedback';
 import AdminLmsContent   from './pages/admin/LmsContent';
 import AdminAssignments  from './pages/admin/Assignments';
 import AdminRegistrations from './pages/admin/Registrations';
@@ -80,6 +82,8 @@ import TrainerDashboard  from './pages/trainer/Dashboard';
 import TrainerSessions   from './pages/trainer/Sessions';
 import TrainerAttendance from './pages/trainer/Attendance';
 import TrainerRecordings from './pages/trainer/Recordings';
+import TrainerRecordingPlayback from './pages/trainer/RecordingPlayback';
+import TrainerFeedback from './pages/trainer/Feedback';
 import TrainerAssignments from './pages/trainer/Assignments';
 import TrainerSettings from './pages/trainer/Settings';
 import SessionDetail from './pages/trainer/SessionDetail';
@@ -185,6 +189,8 @@ function App() {
             <Route path="sessions"      element={<AdminSessions />} />
             <Route path="attendance"    element={<AdminLmsAttendance />} />
             <Route path="recordings"    element={<AdminRecordings />} />
+            <Route path="recordings/:id" element={<AdminRecordingPlayback />} />
+            <Route path="feedback" element={<AdminFeedback />} />
             <Route path="lms"           element={<AdminLmsContent />} />
             <Route path="assignments"  element={<AdminAssignments />} />
             <Route path="registrations" element={<AdminRegistrations />} />
@@ -215,6 +221,8 @@ function App() {
             <Route path="sessions"    element={<TrainerSessions />} />
             <Route path="attendance"  element={<TrainerAttendance />} />
             <Route path="recordings"  element={<TrainerRecordings />} />
+            <Route path="recordings/:id" element={<TrainerRecordingPlayback />} />
+            <Route path="feedback" element={<TrainerFeedback />} />
             <Route path="assignments" element={<TrainerAssignments />} />
             <Route path="settings"     element={<TrainerSettings />} />
             <Route path="sessions/new"      element={<SessionDetail mode="create" />} />

@@ -61,7 +61,13 @@ const fmtDate = (iso) =>
 const scoreCol = (n) => n >= 75 ? '#16a34a' : n >= 55 ? '#d97706' : '#dc2626';
 
 const isPastSession = (s, isLive = false) => {
-  if (isLive || s.status === 'live' || s.status === 'ongoing') return false;
+  if (isLive || s.status === 'live' || s.status === 'ongoing') {
+    const scheduledMs = new Date(s.scheduledAt || s.date || s.startTime || 0).getTime();
+    const durationMin = s.durationMinutes || 60;
+    const endsAtMs = scheduledMs + durationMin * 60000;
+    if (!isNaN(endsAtMs) && Date.now() > endsAtMs) return true;
+    return false;
+  }
   if (s.status === 'completed' || s.status === 'cancelled' || s.status === 'ended') return true;
   const t = s.scheduledAt || s.date || s.startTime;
   if (!t) return false;

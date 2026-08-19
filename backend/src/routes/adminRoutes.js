@@ -1,12 +1,16 @@
 // src/routes/adminRoutes.js
 'use strict';
 const express      = require('express');
+const path         = require('path');
+const fs           = require('fs');
 const User         = require('../models/User');
 const Registration = require('../models/Registration');
 const Batch        = require('../models/Batch');
 const Session      = require('../models/Session');
 const Attendance   = require('../models/Attendance');
 const Interview    = require('../models/Interview');
+const Recording    = require('../models/Recording');
+const LmsFeedback  = require('../models/LmsFeedback');
 const { protect, authorize } = require('../middleware/auth');
 const mongoose = require('mongoose');
 
@@ -278,12 +282,20 @@ router.get('/batches', async (req, res) => {
 router.post('/batches', async (req, res) => {
   const { name, startDate } = req.body;
   if (!name || !startDate) return res.status(400).json({ success: false, message: 'name and startDate required' });
+  const sd = new Date(startDate);
+  if (isNaN(sd.getTime())) return res.status(400).json({ success: false, message: 'Invalid start date.' });
+  if (sd < new Date()) return res.status(400).json({ success: false, message: 'Batch start date cannot be in the past.' });
   const batch = await Batch.create(req.body);
   return res.status(201).json({ success: true, data: batch });
 });
 
 // PUT /api/admin/batches/:id
 router.put('/batches/:id', async (req, res) => {
+  if (req.body.startDate) {
+    const sd = new Date(req.body.startDate);
+    if (isNaN(sd.getTime())) return res.status(400).json({ success: false, message: 'Invalid start date.' });
+    if (sd < new Date()) return res.status(400).json({ success: false, message: 'Batch start date cannot be in the past.' });
+  }
   const batch = await Batch.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true });
   if (!batch) return res.status(404).json({ success: false, message: 'Batch not found' });
   return res.json({ success: true, data: batch });
@@ -370,7 +382,6 @@ router.delete('/registrations/:id', async (req, res) => {
 // GET /api/admin/workshops/feedback
 const { WorkshopFeedback, WorkshopAttendance, WorkshopCertificate, WorkshopRecording } = require('../models/WorkshopModels');
 const WorkshopBatch = require('../models/WorkshopBatch');
-const Recording = require('../models/Recording');
 
 router.get('/workshops/feedback', async (req, res) => {
   try {
@@ -391,6 +402,21 @@ router.get('/workshops/feedback', async (req, res) => {
       .lean();
 
     return res.json({ success: true, feedback, total, page: Number(page) });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// GET /api/admin/lms-feedback
+router.get('/lms-feedback', async (req, res) => {
+  try {
+    const feedback = await LmsFeedback.find({})
+      .populate('sessionId', 'title scheduledAt sessionType status')
+      .populate('studentId', 'name email')
+      .populate('trainerId', 'name email')
+      .sort({ createdAt: -1 })
+      .lean();
+    return res.json({ success: true, feedback });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
   }
@@ -427,10 +453,21 @@ router.get('/workshops/recordings', async (req, res) => {
       sessionMap[s._id.toString()] = s.workshopBatchId?.workshopId?.title || '';
     });
 
-    const enriched = recordings.map(r => ({
-      ...r,
-      workshopName: sessionMap[r.sessionId?._id?.toString()] || '',
-    }));
+    const enriched = recordings.map(r => {
+      let url = r.url || '';
+      const baseUrl = process.env.PUBLIC_API_URL || 'http://localhost:8080';
+      if (url) {
+        const relPath = url.replace(/^https?:\/\/[^\/]+/, '').replace(/^\/+/, '').replace(/^recordings\//, '').replace(/^out\//, '').replace(/^\/+/, '');
+        url = `${baseUrl}/recordings/${relPath}`;
+      }
+      let playable = false;
+      if ((r.status === 'available' || r.status === 'completed') && r.filename) {
+        const recordingsDir = path.join(__dirname, '..', '..', '..', 'lms-recordings');
+        const relPath = r.filename.replace(/^\/out\//, '').replace(/^\/+/, '');
+        playable = fs.existsSync(path.join(recordingsDir, relPath));
+      }
+      return { ...r, url, playable, workshopName: sessionMap[r.sessionId?._id?.toString()] || '' };
+    });
 
     return res.json({ success: true, recordings: enriched, total, page: Number(page) });
   } catch (err) {
@@ -447,6 +484,45 @@ router.delete('/workshops/recordings/:id', async (req, res) => {
     const recording = await Recording.findByIdAndDelete(req.params.id);
     if (!recording) return res.status(404).json({ success: false, message: 'Recording not found' });
     return res.json({ success: true, message: 'Recording deleted' });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// GET /api/admin/workshops/recordings/:id — single recording with validation
+router.get('/workshops/recordings/:id', async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ success: false, message: 'Invalid recording ID' });
+    }
+    const recording = await Recording.findById(req.params.id)
+      .populate('sessionId', 'title scheduledAt sessionType')
+      .populate('trainerId', 'name email')
+      .lean();
+    if (!recording) {
+      return res.status(404).json({ success: false, message: 'Recording not found' });
+    }
+
+    let playable = false;
+    let url = recording.url || '';
+    const baseUrl = process.env.PUBLIC_API_URL || 'http://localhost:8080';
+    if (url) {
+      const relPath = url.replace(/^https?:\/\/[^\/]+/, '').replace(/^\/+/, '').replace(/^recordings\//, '').replace(/^out\//, '').replace(/^\/+/, '');
+      url = `${baseUrl}/recordings/${relPath}`;
+    }
+    if ((recording.status === 'available' || recording.status === 'completed') && recording.filename) {
+      const recordingsDir = path.join(__dirname, '..', '..', '..', 'lms-recordings');
+      let relPath = recording.filename.replace(/^\/out\//, '').replace(/^\/+/, '');
+      const filePath = path.join(recordingsDir, relPath);
+      playable = fs.existsSync(filePath);
+      if (!playable && recording.url && recording.url.startsWith('/out/')) {
+        const normalizedRel = recording.url.replace(/^\/out\//, '').replace(/^\/+/, '');
+        url = `${baseUrl}/recordings/${normalizedRel}`;
+        playable = fs.existsSync(path.join(recordingsDir, normalizedRel));
+      }
+    }
+
+    return res.json({ success: true, recording: { ...recording, playable, url } });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
   }

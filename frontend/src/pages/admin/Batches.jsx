@@ -199,7 +199,7 @@ const BatchFormModal = ({ editBatch, trainers, courses, onClose, pushToast }) =>
   const updateError = useSelector(selectBatchUpdateError);
 
   const isEdit = !!editBatch;
-
+  const [formError, setFormError] = useState(null);
   const [form, setForm] = useState(
     isEdit
       ? {
@@ -226,6 +226,13 @@ const BatchFormModal = ({ editBatch, trainers, courses, onClose, pushToast }) =>
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (form.startDate) {
+      const sd = new Date(form.startDate);
+      if (isNaN(sd.getTime())) return setFormError('Invalid start date.');
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      if (sd < today) return setFormError('Batch start date cannot be in the past.');
+    }
     const payload = {
       ...form,
       maxStudents: Number(form.maxStudents),
@@ -282,7 +289,7 @@ const BatchFormModal = ({ editBatch, trainers, courses, onClose, pushToast }) =>
         </FSelect>
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-          <FInput label="Start Date" type="date" value={form.startDate} onChange={(e) => set('startDate', e.target.value)} />
+           <FInput label="Start Date" type="date" value={form.startDate} onChange={(e) => { setFormError(null); set('startDate', e.target.value); }} min={new Date().toISOString().split('T')[0]} />
           <FInput label="Max Students" req type="number" min="1" max="500" value={form.maxStudents} onChange={(e) => set('maxStudents', e.target.value)} />
         </div>
 
@@ -306,7 +313,7 @@ const BatchFormModal = ({ editBatch, trainers, courses, onClose, pushToast }) =>
           />
         </div>
 
-        {err && <div style={{ ...banner('#fef2f2', '#fecaca', '#b91c1c'), marginTop: 14 }}>⚠️ {err}</div>}
+        {(formError || err) && <div style={{ ...banner('#fef2f2', '#fecaca', '#b91c1c'), marginTop: 14 }}>⚠️ {formError || err}</div>}
 
         <div style={dialogFoot}>
           <button type="button" onClick={onClose} className="sbtn" style={btnGhost}>

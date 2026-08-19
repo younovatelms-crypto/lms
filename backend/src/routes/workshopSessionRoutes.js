@@ -665,12 +665,7 @@ router.get('/:id/attendance', protect, authorize('admin', 'trainer'), async (req
       return res.status(403).json({ success: false, message: 'Forbidden' });
 
     // Attendance records scoped to this specific session
-    const records = await WorkshopAttendance.find({
-      $or: [
-        { sessionId: session._id },
-        { workshopBatchId: session.workshopBatchId },
-      ],
-    })
+    const records = await WorkshopAttendance.find({ sessionId: session._id })
       .populate('studentId', 'name email profilePicture')
       .lean();
 

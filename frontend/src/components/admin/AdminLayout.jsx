@@ -32,6 +32,7 @@ const NAV = [
       },
       { to: '/admin/sessions',      icon: 'video',         label: 'Sessions'      },
       { to: '/admin/attendance',    icon: 'calendar-check', label: 'Attendance'    },
+      { to: '/admin/feedback',      icon: 'star',           label: 'Feedback'      },
       { to: '/admin/registrations', icon: 'clipboard-list',label: 'Registrations' },
     ],
   },

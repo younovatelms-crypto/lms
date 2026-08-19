@@ -13,13 +13,12 @@ router.post('/webhook', async (req, res) => {
 
     if (eg && (event.event === 'egress_ended' || event.event === 'egress_updated')) {
       const file = eg.fileResults?.[0] || {};
-      // LiveKit reports duration in nanoseconds, size in bytes (int64 → bigint)
       const durationSeconds = file.duration ? Math.round(Number(file.duration) / 1e9) : 0;
       const sizeBytes       = file.size ? Number(file.size) : 0;
 
-      // prefer the uploaded location (S3/cloud); fall back to a local /recordings path
       const location = file.location || '';
-      const relPath  = (file.filename || '').replace(/^\/out\//, '');
+      const rawPath  = (file.filename || '').replace(/^\/out\//, '');
+      const relPath  = rawPath.replace(/^\/+/, '');
       const url = location
         || (relPath ? `${process.env.PUBLIC_API_URL || 'http://localhost:8080'}/recordings/${relPath}` : '');
 
